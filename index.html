@@ -196,7 +196,7 @@ for (const x of [-1.6,1.6]) block(LX+x,1.25,MIRROR, 0.15,2.5,0.15, 0x8c6bc9);
 block(LX,2.55,MIRROR, 3.35,0.15,0.15, 0x8c6bc9);
 solids.push(new THREE.Box3(V(LX-1.6,0,MIRROR-0.03), V(LX+1.6,2.5,MIRROR+0.03)));  // unseen pane
 const mirrorSign = label(1.4,0.35); mirrorSign.write('MIRROR'); mirrorSign.position.set(LX,2.9,MIRROR); scene.add(mirrorSign);
-const big = label(9,1.8); big.write('BAT HORROR','#c58bff'); big.position.set(LX,5.2,-9.9); scene.add(big);
+const big = label(9,1.8); big.write('BAT HORROR  v10','#c58bff'); big.position.set(LX,5.2,-9.9); scene.add(big);
 for (const [x,z] of [[-5,-4],[5,-4],[-6,5],[6,5]]) block(LX+x,1,z, 1.2,2,1.2, 0x453a5e);
 block(LX-8,0.3,-1, 2,0.6,4, 0x4a3f5e); block(LX+8,0.3,-1, 2,0.6,4, 0x4a3f5e);
 // big buttons you hit with your hand
@@ -375,6 +375,8 @@ function updatePlayer(dt, input) {
       if (!s.gripped) { const probe = t.clone(), n = resolve(probe, 0.16); if (n) { s.gripped = true; s.last.copy(t); sfx.tap(); } }
       if (s.gripped) { s.touching = true; push.add(s.last).sub(t); count++; return; }
     } else if (s.gripped) { s.gripped = false; s.touching = false; s.last.copy(t); return; }
+    const winged = input.hands.some(o => o.fly) && !flight.empty;
+    if (winged) { s.touching = false; s.last.copy(t); return; }
     const holds = n => n.y > 0.6;
     if (s.touching && holds(s.normal) && t.clone().sub(s.last).dot(s.normal) < 0.015) { push.add(s.last).sub(t); count++; return; }
     const d = t.clone().sub(s.last), steps = Math.max(1, Math.ceil(d.length()/0.05));
@@ -506,6 +508,10 @@ function updateBot(b, dt) {
   });
   b.bat.pose({ head:b.pos, headQ:yawQ, yaw:b.yaw, hands });
 }
+function buttonText(input) {
+  const on = key => input.hands.some(h => key === 'fly' ? h.fly : h[key] > 0.3);
+  return [['grip','GRIP'],['trigger','TRIGGER'],['thumb','A/X'],['fly','Y/B WINGS']].map(([k,n]) => on(k) ? `[${n}]` : '-').join(' ');
+}
 function dress() { me.bat.wear(shop.on, true); me.twin.wear(shop.on, false); }
 const wingText = () => flight.empty ? `Wings recharging ${Math.ceil((10-flight.energy)/0.4)}s` : `Wings ${Math.ceil(flight.energy)}s`;
 dress(); shopText();
@@ -539,7 +545,7 @@ function step(dt, input) {
   updateFlyers(game.time);
   hud.position.copy(V(0,0.28,-1.2).applyQuaternion(input.head.q).add(me.pos)); hud.quaternion.copy(input.head.q);
   if (!inTag) {
-    hud.write(`Coins ${shop.coins}\n${wingText()}`, '#ffffff');
+    hud.write(`Coins ${shop.coins}   ${wingText()}\n${buttonText(input)}`, '#ffffff');
     updateShop();
     if (hitting(playButton)) startTag();
     return;
@@ -640,6 +646,7 @@ button.onclick = async () => {
   me.bat.root.visible = true; toLobby();
   session.addEventListener('end', () => rig.position.set(0,0,0));
 };
+
 
 
 
