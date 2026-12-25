@@ -7,7 +7,7 @@ body{margin:0;background:#0d0817;color:#fff;font-family:sans-serif;overflow:hidd
 button{font-size:22px;padding:14px 34px;border-radius:30px;border:0;background:#8b3dff;color:#fff}
 button:disabled{background:#4a3f5e}
 </style></head><body>
-<div id="ui"><button id="go" disabled>Loading...</button><p id="note"></p></div>
+<div id="ui"><button id="mic">TURN ON MIC</button> <button id="go" disabled>Loading...</button><p id="note"></p></div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js"}}</script>
 <script type="module">
 import * as THREE from 'three';
@@ -38,7 +38,7 @@ function rockTexture() {
 }
 const rockMap = rockTexture();
 const glow = c => new THREE.MeshBasicMaterial({color:c});
-const M = { body:lambert(0x5522a0), fur:lambert(0x4a3d66), inner:lambert(0x6a5a85), wing:lambert(0x3a2a5c),
+const M = { body:lambert(0x5522a0), fur:lambert(0x4a3d66), inner:lambert(0x6a5a85), wing:lambert(0x433760),
   black:glow(0x0b0810), white:glow(0xffffff), moon:glow(0x8b3dff), it:lambert(0xe0432f) };
 const sphereG = new THREE.SphereGeometry(0.5, 16, 12);
 const rodG = new THREE.CylinderGeometry(0.5, 0.5, 1, 10);
@@ -68,6 +68,19 @@ function label(w, h, px=512) {
 }
 
 /* ---------- the purple bat ---------- */
+const fluffGeo = (() => {
+  const balls = [];
+  for (const [y, rx, rz, size, count] of [[-0.23,0.14,0.11,0.14,11],[-0.29,0.165,0.13,0.15,12],[-0.345,0.10,0.11,0.13,7]])
+    for (let i=0;i<count;i++) { const a = (i+(size>0.14 ? 0.5 : 0))*Math.PI*2/count; balls.push([Math.sin(a)*rx, y, Math.cos(a)*rz-0.02, size, size*0.85, size]); }
+  for (const [y,w,n] of [[-0.41,0.09,3],[-0.465,0.08,3],[-0.515,0.045,2],[-0.56,0,1]])
+    for (let i=0;i<n;i++) balls.push([n>1 ? -w/2 + i*w/(n-1) : 0, y, 0.082-(y<-0.5 ? 0.015 : 0), 0.085,0.085,0.055]);
+  const small = new THREE.SphereGeometry(0.5, 10, 8).toNonIndexed(), pos = [], nor = [];
+  for (const [x,y,z,sx,sy,sz] of balls) { const g = small.clone().scale(sx,sy,sz).translate(x,y,z); pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos,3)); out.setAttribute('normal', new THREE.Float32BufferAttribute(nor,3));
+  return out;
+})();
+M.beast = lambert(0x5a0d1c);
 function stretch(m, a, b, t) {
   const d = b.clone().sub(a), len = d.length();
   m.position.copy(a).add(b).multiplyScalar(0.5);
@@ -79,22 +92,30 @@ class Bat {
     this.root = new THREE.Group(); scene.add(this.root);
     this.torso = new THREE.Group(); this.head = new THREE.Group(); this.root.add(this.torso, this.head);
     add(this.torso, sphereG, M.body, 0,-0.46,-0.02, 0.27,0.36,0.2);
-    add(this.torso, boxG, M.fur, 0,-0.43,0.085, 0.13,0.15,0.02);
-    const n = label(0.12,0.12,128); n.write(number,'#000'); n.position.set(0,-0.43,0.098); this.torso.add(n);
-    for (let i=0;i<10;i++) { const a=i*Math.PI/5; add(this.torso, sphereG, M.fur, Math.sin(a)*0.12, -0.27-(i%2)*0.025, Math.cos(a)*0.09-0.02, 0.11,0.11,0.11); }
+    add(this.torso, fluffGeo, M.fur);
     if (!firstPerson) {
       const h = this.head;
       add(h, sphereG, M.body, 0,0,0, 0.44,0.38,0.36);
       add(h, sphereG, M.black, 0,-0.04,0.18, 0.04,0.028,0.03);
-      add(h, boxG, M.black, 0,-0.095,0.165, 0.09,0.008,0.01);
-      for (let i=0;i<4;i++) add(h, sphereG, M.moon, -0.025+Math.cos(i*0.9)*0.03, 0.13+Math.sin(i*0.9)*0.035, 0.145, 0.04-i*0.006,0.04-i*0.006,0.04-i*0.006);
+      const lips = add(h, boxG, M.black, 0,-0.095,0.165, 0.09,0.008,0.01);
+      const inside = add(h, sphereG, M.black, 0,-0.1,0.158, 0.085,0.001,0.04);
+      const tongue = add(h, sphereG, glow(0xd4587a), 0,-0.11,0.17, 0.05,0.001,0.02);
+      const chin = add(h, sphereG, M.body, 0,-0.115,0.135, 0.12,0.045,0.08);
+      this.mouth = { lips, inside, tongue, chin }; this.lids = []; this.blinkOffset = number === '3' ? 0 : Math.random()*5;
+      add(h, new THREE.TorusGeometry(0.036,0.015,8,20,3.5), M.moon, 0,0.128,0.166).rotation.z = 3.0;
+      add(h, sphereG, M.body, 0,0.175,0.06, 0.13,0.08,0.13);
       for (const s of [-1,1]) {
         add(h, sphereG, M.white, s*0.085,0.015,0.15, 0.14,0.11,0.06);
         add(h, sphereG, M.black, s*0.065,0.005,0.18, 0.055,0.06,0.02);
-        add(h, boxG, M.body, s*0.085,0.062,0.163, 0.15,0.045,0.06);      // sleepy eyelid
+        this.lids.push(add(h, boxG, M.body, s*0.085,0.062,0.163, 0.15,0.045,0.06));      // sleepy eyelid
         cone(h, M.white, 0.01,0.03, s*0.028,-0.095,0.172).rotation.z = Math.PI; // fang
-        const ear = cone(h, M.body, 0.11,0.38, s*0.12,0.11,-0.01, 0.45); ear.rotation.z = -s*0.5;
-        cone(ear, M.inner, 0.07,0.27, 0,0.04,0.055, 0.25);
+        const leaf = (w, ht, depth) => {
+          const o = new THREE.Shape(); o.moveTo(-w*0.45,0);
+          o.bezierCurveTo(-w*1.1,ht*0.35, -w*0.75,ht*0.85, 0,ht); o.bezierCurveTo(w*0.55,ht*0.88, w*1.05,ht*0.4, w*0.45,0);
+          return new THREE.ExtrudeGeometry(o, { depth, bevelEnabled:true, bevelSize:0.018, bevelThickness:0.018, bevelSegments:3, curveSegments:14 });
+        };
+        const ear = add(h, leaf(0.13,0.4,0.035), M.body, s*0.11,0.1,-0.04); ear.rotation.z = -s*0.5; (this.ears ||= []).push({ ear, side:s });
+        add(ear, leaf(0.085,0.29,0.008), M.inner, 0,0.035,0.052);
         for (let k=0;k<2;k++) cone(h, M.body, 0.04,0.11, s*0.19,-0.03-k*0.05,0.02, 0.5).rotation.z = -s*(1.4+k*0.5);
       }
     }
@@ -107,15 +128,27 @@ class Bat {
       for (let s=0;s<4;s++) { const e=5+s*2, next = s<3 ? e+2 : 4; idx.push(s,s+1,e+1, s,e+1,e, s+1,next,e+1); }
       g.setIndex(idx);
       const wing = add(this.root, g, M.wing); wing.frustumCulled = false;
-      return { side, wing, upper:rod(M.body), fore:rod(M.body), elbow:ball(M.body,0.085), cuff:ball(M.fur,0.11), palm:ball(M.body,0.09),
+      return { side, wing, upper:rod(M.body), fore:rod(M.body), elbow:ball(M.body,0.105), cuff:add(this.root, rodG, M.fur), palm:ball(M.body,0.115),
         s1:rod(M.fur), s2:rod(M.fur),
-        fingers:[0,1,2].map(() => ({a:rod(M.body), b:rod(M.body), claw:cone(this.root, M.black, 0.02,0.06, 0,0,0)})) };
+        fingers:[0,1,2].map(() => ({a:rod(M.body), b:rod(M.body), claw:cone(this.root, M.black, 0.029,0.085, 0,0,0), knuckle:ball(M.body,0.052)})) };
     });
   }
+  monster(on) {
+    this.root.traverse(o => { if (on && o.material === M.body) o.material = M.beast; else if (!on && o.material === M.beast) o.material = M.body; });
+    this.horns?.forEach(o => o.removeFromParent()); this.horns = [];
+    this.arms.forEach(a => a.fingers.forEach(f => f.claw.scale.setScalar(on ? 1.8 : 1)));
+    if (!on) { this.root.scale.setScalar(1); this.root.position.set(0,0,0); return; }
+    if (!this.lids) return;   // first person has no head to decorate
+    for (const d of [-1,1]) {
+      const horn = cone(this.head, M.white, 0.04,0.22, d*0.07,0.16,0.04); horn.rotation.z = -d*0.35; this.horns.push(horn);
+      this.horns.push(add(this.head, sphereG, glow(0xff2020), d*0.075,0.012,0.19, 0.08,0.055,0.03));
+    }
+  }
+  grow(k, at) { this.root.scale.setScalar(k); this.root.position.set(at.x*(1-k), (at.y-0.82)*(1-k), at.z*(1-k)); }  // bigger, feet stay put
   wear(on, firstPerson) {
     this.extra?.forEach(o => o.removeFromParent()); this.extra = [];
     const group = parent => { const g = new THREE.Group(); parent.add(g); this.extra.push(g); return g; };
-    if (on.moon) { const g = group(this.torso); g.position.set(0,-0.31,0.13); makeMoon(g); }
+    if (on.moon) { const g = group(this.torso); g.position.set(0,-0.33,0.2); makeMoon(g); }
     if (on.bow && !firstPerson) { const g = group(this.head); g.position.set(0.17,0.2,0.09); g.rotation.z = -0.4; makeBow(g); }
     this.arms.forEach(a => a.fingers.forEach(f => f.claw.material = on.claws ? pink : M.black));
   }
@@ -123,34 +156,68 @@ class Bat {
   pose(p) {
     const yaw = Q().setFromAxisAngle(UP, p.yaw);
     this.head.position.copy(p.head); this.head.quaternion.copy(p.headQ);
-    this.torso.position.copy(p.head); this.torso.quaternion.copy(yaw);
+    // the neck sits behind and below the eyes, so the body stays underneath you as your head tilts
+    const neck = V(0,-0.13,-0.1);
+    const base = neck.clone().applyQuaternion(p.headQ).sub(neck.clone().applyQuaternion(yaw)).add(p.head);
+    this.torso.position.copy(base); this.torso.quaternion.copy(yaw);
+    // blink: the lids sweep shut and open again every 5 seconds
+    const since = (performance.now()/1000 + (this.blinkOffset || 0)) % 5;
+    const shut = since < 0.18 ? Math.sin(since/0.18*Math.PI) : 0;
+    this.lids?.forEach(l => { l.scale.y = 0.045 + shut*0.095; l.position.y = 0.062 - shut*0.045; });
+    if (this.mouth) {
+      const o = p.mouth || 0, m = this.mouth;
+      m.lips.visible = o < 0.04;
+      m.inside.scale.set(0.085 - o*0.015, 0.001 + o*0.07, 0.04); m.inside.position.y = -0.097 - o*0.025;
+      m.tongue.scale.y = 0.001 + o*0.02; m.tongue.position.y = -0.103 - o*0.05;
+      m.chin.position.y = -0.115 - o*0.055;
+    }
+    const dt = 1/72;
+    const speed = this.lastHead ? p.head.clone().sub(this.lastHead).divideScalar(dt).clampLength(0,6) : V();
+    this.lastHead = p.head.clone();
+    const ahead = speed.dot(V(0,0,1).applyQuaternion(yaw)), sideways = speed.dot(V(1,0,0).applyQuaternion(yaw));
+    this.lean ||= { x:0, z:0 };
+    this.lean.x += (Math.max(-0.35, Math.min(0.35, ahead*0.09)) - this.lean.x)*0.12;
+    this.lean.z += (Math.max(-0.25, Math.min(0.25, -sideways*0.07)) - this.lean.z)*0.12;
+    const breathe = Math.sin(performance.now()/450)*0.006;
+    this.torso.quaternion.multiply(Q().setFromEuler(new THREE.Euler(this.lean.x, 0, this.lean.z)));
+    this.torso.position.y += breathe;
+    const spring = (s, target) => { s.v += ((target - s.x)*110 - s.v*7)*dt; s.x += s.v*dt; return s.x; };
+    this.earSpring ||= { x:0, v:0 };
+    const tilt = spring(this.earSpring, Math.max(-0.7, Math.min(0.7, -ahead*0.22 + speed.y*0.08)));
+    this.ears?.forEach(e => { e.ear.rotation.x = tilt; e.ear.rotation.z = -e.side*(0.5 + Math.abs(tilt)*0.35); });
     this.arms.forEach((a,i) => {
       const s = a.side, hand = p.hands[i].p, rot = p.hands[i].q, at = (x,y,z) => V(x,y,z).applyQuaternion(yaw).add(p.head);
-      // the model faces +z, so its "-x" side is the player's right
-      const shoulder = at(-s*0.13,-0.31,-0.03);
+      const under = (x,y,z) => V(x,y,z).applyQuaternion(yaw).add(base);
+      const shoulder = under(-s*0.13,-0.31,-0.03);
+      // the loose wing edge trails behind the arm and keeps wobbling after it stops
+      a.last ||= hand.clone();
+      const move = hand.clone().sub(a.last).divideScalar(dt).clampLength(0,5); a.last.copy(hand);
+      a.flop ||= { p:V(), v:V() };
+      a.flop.v.addScaledVector(move.multiplyScalar(-0.06).sub(a.flop.p), 90*dt).multiplyScalar(1-6*dt);
+      a.flop.p.addScaledVector(a.flop.v, dt).clampLength(0,0.22);
       const dir = hand.clone().sub(shoulder), dist = Math.max(dir.length(), 0.01); dir.divideScalar(dist);
       const u = 0.32*Math.max(1, dist/0.64), along = Math.min(dist/2, u), bend = Math.sqrt(Math.max(0, u*u-along*along));
       const pole = V(-s*0.5,-1,-0.6).applyQuaternion(yaw).projectOnPlane(dir).normalize();
       const elbow = shoulder.clone().addScaledVector(dir, along).addScaledVector(pole, bend);
-      stretch(a.upper, shoulder, elbow, 0.08); stretch(a.fore, elbow, hand, 0.07);
-      a.elbow.position.copy(elbow); a.cuff.position.lerpVectors(elbow, hand, 0.88); a.palm.position.copy(hand);
+      stretch(a.upper, shoulder, elbow, 0.105); stretch(a.fore, elbow, hand, 0.092);
+      a.elbow.position.copy(elbow); stretch(a.cuff, elbow.clone().lerp(hand,0.74), elbow.clone().lerp(hand,0.95), 0.125); a.palm.position.copy(hand);
       a.fingers.forEach((f,k) => {
         const inner = i===0 ? k===0 : k===2;
         const curl = k===1 ? p.hands[i].trigger : inner ? (p.hands[i].thumb || 0) : p.hands[i].grip;
-        const base = V(0,0,1).applyAxisAngle(UP, (k-1)*0.5);
+        const base = V(0,0,1).applyAxisAngle(UP, (k-1)*0.62);
         const bent = x => base.clone().applyAxisAngle(V(1,0,0), x*curl).applyQuaternion(rot);
         const d1 = bent(1.2), d2 = bent(2.6);
-        const knuckle = base.clone().applyQuaternion(rot).multiplyScalar(0.035).add(hand);
-        const mid = knuckle.clone().addScaledVector(d1, 0.055), end = mid.clone().addScaledVector(d2, 0.045);
-        stretch(f.a, knuckle, mid, 0.035); stretch(f.b, mid, end, 0.03);
+        const knuckle = base.clone().applyQuaternion(rot).multiplyScalar(0.045).add(hand);
+        const mid = knuckle.clone().addScaledVector(d1, 0.065), end = mid.clone().addScaledVector(d2, 0.05);
+        stretch(f.a, knuckle, mid, 0.056); stretch(f.b, mid, end, 0.05); f.knuckle.position.copy(mid);
         f.claw.position.copy(end); f.claw.quaternion.setFromUnitVectors(UP, d2);
       });
       const top = [shoulder, shoulder.clone().lerp(elbow,0.5), elbow, elbow.clone().lerp(hand,0.5), hand];
       const down = V(0,-1,-0.15).applyQuaternion(yaw), pts = [...top];
       for (let k=0;k<8;k++) {
-        if (k===0) { pts.push(at(-s*0.08,-0.56,-0.07)); continue; }
+        if (k===0) { pts.push(under(-s*0.08,-0.56,-0.07)); continue; }
         const on = k%2 ? top[(k-1)/2].clone().lerp(top[(k-1)/2+1],0.5) : top[k/2].clone();
-        pts.push(on.addScaledVector(down, (k%2 ? 0.38-k*0.01 : 0.22) * (p.wings ? 1.9 : 1)));
+        pts.push(on.addScaledVector(down, (k%2 ? 0.47-k*0.012 : 0.29) * (p.wings ? 1.6 : 1)).addScaledVector(a.flop.p, k%2 ? 1 : 0.55));
       }
       const pos = a.wing.geometry.attributes.position;
       pts.forEach((v,k) => pos.setXYZ(k, v.x, v.y, v.z));
@@ -196,8 +263,8 @@ for (const x of [-1.6,1.6]) block(LX+x,1.25,MIRROR, 0.15,2.5,0.15, 0x8c6bc9);
 block(LX,2.55,MIRROR, 3.35,0.15,0.15, 0x8c6bc9);
 solids.push(new THREE.Box3(V(LX-1.6,0,MIRROR-0.03), V(LX+1.6,2.5,MIRROR+0.03)));  // unseen pane
 const mirrorSign = label(1.4,0.35); mirrorSign.write('MIRROR'); mirrorSign.position.set(LX,2.9,MIRROR); scene.add(mirrorSign);
-const big = label(9,1.8); big.write('BAT HORROR  v10','#c58bff'); big.position.set(LX,5.2,-9.9); scene.add(big);
-for (const [x,z] of [[-5,-4],[5,-4],[-6,5],[6,5]]) block(LX+x,1,z, 1.2,2,1.2, 0x453a5e);
+const big = label(9,1.8); big.write('BAT HORROR  v16','#c58bff'); big.position.set(LX,5.2,-9.9); scene.add(big);
+for (const [x,z] of [[-5,-4],[5,-4],[-6,5],[5,8]]) block(LX+x,1,z, 1.2,2,1.2, 0x453a5e);
 block(LX-8,0.3,-1, 2,0.6,4, 0x4a3f5e); block(LX+8,0.3,-1, 2,0.6,4, 0x4a3f5e);
 // big buttons you hit with your hand
 function makeButton(x,y,z, text, color) {
@@ -205,7 +272,7 @@ function makeButton(x,y,z, text, color) {
   const t = label(1.3,0.35); t.write(text); t.position.set(x,y+0.45,z); scene.add(t);
   return { orb, sign:t, pos:V(x,y,z) };
 }
-const playButton = makeButton(LX+1.6,0.55,-4.2, 'HIT TO PLAY', 0x3dff8b);
+const playButton = makeButton(LX+2.8,0.55,-2.6, 'HIT TO PLAY', 0x3dff8b);
 const lobbyButton = makeButton(2.5,0.55,-4, 'LOBBY', 0xffc83d);
 
 // cosmetics shop
@@ -237,6 +304,13 @@ function shopText(message) {
   shopSign.write(message || `SHOP\nCoins: ${shop.coins}`);
   for (const it of items) it.sign.write(`${it.name}\n${shop.on[it.id] ? 'WEARING' : shop.owned[it.id] ? 'OWNED' : it.price+' coins'}`, shop.chosen===it.id ? '#6dffb0' : '#ffffff');
 }
+const equipButton = makeButton(LX+2.4,0.55,-5.5, 'EQUIPPED COSMETICS', 0xff5bd0);
+const slots = items.map((it,i) => { const b = makeButton(LX+2.3+i*0.75, 1.25, -5.2, it.name, 0x8b3dff); b.orb.scale.setScalar(0.25); b.sign.scale.setScalar(0.55); b.sign.position.y = 1.5; b.orb.visible = b.sign.visible = false; return b; });
+let menuOpen = false;
+function drawMenu() {
+  slots.forEach((b,i) => { const it = items[i]; b.orb.visible = b.sign.visible = menuOpen;
+    b.sign.write(`${it.name}\n${!shop.owned[it.id] ? 'NOT OWNED' : shop.on[it.id] ? 'ON' : 'OFF'}`, shop.on[it.id] ? '#6dffb0' : '#ffffff'); });
+}
 function updateShop() {
   // only counts when a hand first goes in, so one touch is one click
   const tapped = (key, pos) => { const inside = me.hands.some(h => h.last && h.last.distanceTo(pos) < 0.27); const first = inside && !shop.touching[key]; shop.touching[key] = inside; return first; };
@@ -245,12 +319,102 @@ function updateShop() {
     else { shop.chosen = it.id; shopText(`${it.name}\nHit CONFIRM to buy`); }
     save(); sfx.tap();
   }
+  if (tapped('equip', equipButton.pos)) { menuOpen = !menuOpen; drawMenu(); sfx.tap(); }
+  if (menuOpen) slots.forEach((b,i) => { if (tapped('slot'+i, b.pos) && shop.owned[items[i].id]) { const id = items[i].id; shop.on[id] = !shop.on[id]; save(); dress(); shopText(); drawMenu(); sfx.tap(); } });
   if (tapped('confirm', confirmButton.pos)) {
     const it = items.find(i => i.id === shop.chosen);
     if (!it) shopText('Touch an item first');
     else if (shop.coins < it.price) { shopText('NOT ENOUGH COINS'); tone(150, 0.4, 0.3, 'square'); }
-    else { shop.coins -= it.price; shop.owned[it.id] = shop.on[it.id] = true; shop.chosen = null; save(); dress(); shopText(`You bought\n${it.name}!`); sfx.start(); }
+    else { shop.coins -= it.price; shop.owned[it.id] = shop.on[it.id] = true; shop.chosen = null; save(); dress(); drawMenu(); shopText(`You bought\n${it.name}!`); sfx.start(); }
   }
+}
+
+// Christmas
+const many = (geo, mat, list) => {   // one draw call for lots of the same shape
+  const m = new THREE.InstancedMesh(geo, mat, list.length), o = new THREE.Object3D();
+  list.forEach(([x,y,z,size,color],i) => { o.position.set(x,y,z); o.scale.setScalar(size); o.updateMatrix(); m.setMatrixAt(i, o.matrix); if (color !== undefined) m.setColorAt(i, new THREE.Color(color)); });
+  scene.add(m); return m;
+};
+const colours = [0xff3b4e, 0x3dff8b, 0xffd23d, 0x4db8ff, 0xd46bff];
+const bulbSets = [[],[],[]], leaves = [];
+let bulbCount = 0;
+const bulb = (x,y,z,size=0.09) => { bulbSets[bulbCount%3].push([x,y,z,size, colours[bulbCount%5]]); bulbCount++; };
+function string(a, b, sag, n, garland) {   // a drooping string of lights, with greenery if garland
+  for (let i=0;i<=n;i++) {
+    const t = i/n, x = a[0]+(b[0]-a[0])*t, y = a[1]+(b[1]-a[1])*t - Math.sin(t*Math.PI)*sag, z = a[2]+(b[2]-a[2])*t;
+    bulb(x,y-0.06,z);
+    if (garland) for (let k=0;k<3;k++) leaves.push([x+(Math.random()-0.5)*0.2, y+Math.random()*0.1, z+(Math.random()-0.5)*0.1, 0.16]);
+  }
+}
+for (const z of [-4,1,6]) string([LX-10,6,z], [LX+10,6,z], 1.2, 40);
+string([LX-5,6.3,-9.8], [LX+5,6.3,-9.8], 0.3, 30, true); string([LX-5,4.3,-9.8], [LX+5,4.3,-9.8], 0.3, 30, true);   // round the big sign
+string([LX-1.7,2.75,-5.9], [LX+1.7,2.75,-5.9], 0.15, 18, true);                                                        // mirror
+for (const x of [-1.72,1.72]) string([LX+x,0.1,-5.88], [LX+x,2.7,-5.88], 0, 14);
+string([LX-4,2.4,-4.9], [LX-0.9,2.4,-4.9], 0.25, 18, true);                                                            // shop
+
+// the giant tree
+const green = lambert(0x1f7a46), snow = lambert(0xeaf2ff);
+add(scene, rodG, lambert(0x6b4226), LX,0.35,0, 0.45,0.7,0.45);
+[[1.5,1.7,0.5],[1.2,1.5,1.5],[0.9,1.35,2.4],[0.6,1.2,3.2]].forEach(([r,h,y],i) => {
+  cone(scene, green, r, h, LX,y,0);
+  const ring = add(scene, new THREE.TorusGeometry(r*0.93,0.05,6,28), snow, LX,y+0.08,0); ring.rotation.x = Math.PI/2;
+  for (let k=0;k<22-i*3;k++) { const a = k/(22-i*3)*Math.PI*2, f = (k%3)*0.22+0.12; bulb(LX+Math.cos(a)*r*(1-f)*1.04, y+h*f, Math.sin(a)*r*(1-f)*1.04, 0.11); }
+});
+add(scene, new THREE.OctahedronGeometry(0.28), glow(0xffe066), LX,4.6,0);
+
+// wrapped presents and candy canes
+const ribbon = glow(0xffd23d);
+[[-1.3,0.9],[1.2,1.1],[0.6,-1.4],[-1.1,-1.1],[1.7,-0.2],[-7,7],[7,7.5],[-6,-8],[6.5,-7],[-4.6,-5]].forEach(([x,z],i) => {
+  const d = 0.35+(i%3)*0.12;
+  add(scene, boxG, lambert(colours[i%5]), LX+x,d/2,z, d,d,d); add(scene, boxG, ribbon, LX+x,d/2,z, d*0.16,d*1.03,d*1.03); add(scene, boxG, ribbon, LX+x,d/2,z, d*1.03,d*1.03,d*0.16);
+});
+const red = lambert(0xe0243a);
+for (const [x,z] of [[-3,6.5],[3,6.5],[-9,-5],[9,-5],[-9,8],[9,8]]) {
+  for (let k=0;k<7;k++) add(scene, rodG, k%2 ? snow : red, LX+x,0.1+k*0.2,z, 0.13,0.2,0.13);
+  add(scene, new THREE.TorusGeometry(0.2,0.065,8,16,Math.PI), red, LX+x+0.2,1.45,z);
+}
+// wreaths
+for (const [x,y,z,turn] of [[-7,3,-9.9,0],[7,3,-9.9,0],[-9.9,3.2,-3,Math.PI/2],[9.9,3.2,-3,-Math.PI/2],[9.9,3.2,8,-Math.PI/2]]) {
+  const g = new THREE.Group(); g.position.set(LX+x,y,z); g.rotation.y = turn; scene.add(g);
+  add(g, new THREE.TorusGeometry(0.7,0.2,8,24), green);
+  for (const d of [-1,1]) cone(g, red, 0.16,0.34, d*0.34,-0.68,0.18, 0.4).rotation.z = d*Math.PI/2;
+  for (let k=0;k<6;k++) add(g, sphereG, ribbon, Math.cos(k)*0.7, Math.sin(k)*0.7, 0.18, 0.12,0.12,0.12);
+}
+// fireplace with stockings
+const brick = lambert(0x8a3b32);
+for (const dz of [-1.1,1.1]) add(scene, boxG, brick, LX-9.6,0.8,3+dz, 0.8,1.6,0.6);
+add(scene, boxG, brick, LX-9.6,1.85,3, 0.9,0.5,2.8); add(scene, boxG, snow, LX-9.55,2.15,3, 1,0.12,3);
+add(scene, boxG, glow(0x1a0b08), LX-9.9,0.8,3, 0.1,1.6,1.7);
+const flames = [0xff7a1f,0xffc233,0xff4d1f].map((c,i) => cone(scene, glow(c), 0.25, 0.8-i*0.1, LX-9.55,0.1,2.6+i*0.4));
+for (let i=0;i<3;i++) { add(scene, boxG, i%2 ? green : red, LX-9.05,1.35,2.2+i*0.8, 0.08,0.45,0.22); add(scene, boxG, i%2 ? green : red, LX-9.05,1.15,2.3+i*0.8, 0.08,0.15,0.3); add(scene, boxG, snow, LX-9.05,1.6,2.2+i*0.8, 0.1,0.1,0.26); }
+const fireLight = new THREE.PointLight(0xff8a2a, 10, 9); fireLight.position.set(LX-8.8,1,3); scene.add(fireLight);
+// signs that point the way
+for (const [x,z,text] of [[-2.4,2,'< SHOP'],[0,1.75,'MIRROR AHEAD'],[2.4,2,'PLAY >']]) {
+  add(scene, rodG, lambert(0x6b4226), LX+x,0.4,z, 0.08,0.8,0.08);
+  const t = label(1,0.28,384); t.write(text,'#ffe066'); t.position.set(LX+x,0.95,z+0.05); scene.add(t);
+  add(scene, boxG, lambert(0x7a1f2e), LX+x,0.95,z, 1.05,0.32,0.05);
+}
+// shop shelves, counter and register
+const wood = lambert(0x7a4a2b);
+for (const y of [1.2,1.75]) add(scene, boxG, wood, LX-2.4,y,-5.45, 2.8,0.08,0.4);
+for (const x of [-3.8,-1]) add(scene, boxG, wood, LX+x,1.2,-5.55, 0.12,2.4,0.3);
+items.forEach(it => { const g = new THREE.Group(); g.position.set(LX+it.x,1.34,-5.4); g.scale.setScalar(1.4); scene.add(g);
+  if (it.id==='moon') makeMoon(g); else if (it.id==='bow') makeBow(g); else for (const d of [-1,0,1]) cone(g, pink, 0.025,0.09, d*0.06,-0.03,0); });
+add(scene, boxG, wood, LX-2.4,0.14,-3.25, 1.3,0.28,0.5); add(scene, boxG, snow, LX-2.4,0.29,-3.25, 1.36,0.04,0.56);
+add(scene, boxG, lambert(0x2c2c3a), LX-2.95,0.45,-3.25, 0.34,0.28,0.3); add(scene, boxG, glow(0x7dffc0), LX-2.95,0.62,-3.25, 0.24,0.1,0.04);
+
+const bulbMeshes = bulbSets.map(list => many(sphereG, new THREE.MeshBasicMaterial({color:0xffffff, fog:false}), list));
+many(sphereG, green, leaves);
+// gentle snow over the tree and the two back corners
+const flakes = new Float32Array(360*3), areas = [[LX,0,3],[LX-7,7,2.5],[LX+7,7,2.5]];
+for (let i=0;i<360;i++) { const [x,z,r] = areas[i%3]; flakes.set([x+(Math.random()*2-1)*r, Math.random()*7, z+(Math.random()*2-1)*r], i*3); }
+const snowGeo = new THREE.BufferGeometry(); snowGeo.setAttribute('position', new THREE.BufferAttribute(flakes,3));
+scene.add(new THREE.Points(snowGeo, new THREE.PointsMaterial({ color:0xffffff, size:0.045 })));
+function updateXmas(t, dt) {
+  bulbMeshes.forEach((m,i) => m.material.color.setScalar(0.55 + 0.45*Math.max(0, Math.sin(t*2.5 + i*2.1))));
+  flames.forEach((f,i) => f.scale.y = 0.85 + Math.sin(t*11+i*2)*0.15 + Math.random()*0.1);
+  for (let i=1;i<flakes.length;i+=3) { flakes[i] -= dt*0.45; if (flakes[i] < 0.02) flakes[i] = 7; }
+  snowGeo.attributes.position.needsUpdate = true;
 }
 
 // cave decoration: hanging rock, floor spikes and glowing crystal clusters
@@ -324,13 +488,13 @@ function moveBody(pos, delta) {
 }
 
 /* ---------- you ---------- */
-const me = { pos:V(LX,0.86,-3), vel:V(), offset:V(), yaw:0, history:[],
+const me = { pos:V(LX,0.86,4), vel:V(), offset:V(), yaw:0, history:[],
   hands:[0,1].map(() => ({last:null, normal:V(0,1,0), touching:false})), bat:new Bat(true,'3'), twin:new Bat(false,'3') };
 const ARM = 1.3, HAND_R = 0.07;
 
 const flight = { energy:10, empty:false, on:false, prev:[null,null] };
 function updateFlight(dt, input, airborne) {
-  const held = input.hands.some(h => h.fly);
+  const held = input.hands.every(h => h.fly);   // B and Y together
   flight.on = held;
   // how fast the hands move compared with your head, so walking around does not count as flapping
   const rel = input.hands.map(h => h.p.clone().sub(input.head.p));
@@ -362,7 +526,7 @@ function updatePlayer(dt, input) {
   if (!me.started) { me.offset.copy(me.pos).sub(input.head.p); me.started = true; }
   const move = d => { const g = moveBody(me.pos, d); me.offset.copy(me.pos).sub(input.head.p); return g; };
   move(world(input.head.p).sub(me.pos));          // real-life steps
-  const target = h => world(h.p).sub(me.pos).multiplyScalar(ARM).add(me.pos);
+  const target = h => world(h.p).sub(me.pos).multiplyScalar(hunt.beast ? 1.7 : ARM).add(me.pos);
   me.vel.y -= 9.8*dt;
   const push = V(); let count = 0;
   input.hands.forEach((h,i) => {
@@ -375,7 +539,7 @@ function updatePlayer(dt, input) {
       if (!s.gripped) { const probe = t.clone(), n = resolve(probe, 0.16); if (n) { s.gripped = true; s.last.copy(t); sfx.tap(); } }
       if (s.gripped) { s.touching = true; push.add(s.last).sub(t); count++; return; }
     } else if (s.gripped) { s.gripped = false; s.touching = false; s.last.copy(t); return; }
-    const winged = input.hands.some(o => o.fly) && !flight.empty;
+    const winged = input.hands.every(o => o.fly) && !flight.empty;
     if (winged) { s.touching = false; s.last.copy(t); return; }
     const holds = n => n.y > 0.6;
     if (s.touching && holds(s.normal) && t.clone().sub(s.last).dot(s.normal) < 0.015) { push.add(s.last).sub(t); count++; return; }
@@ -398,7 +562,7 @@ function updatePlayer(dt, input) {
   });
   if (count) {
     const before = me.pos.clone();
-    move(push.divideScalar(count).multiplyScalar(game.meIt ? 1.35 : 1));
+    move(push.divideScalar(count).multiplyScalar(game.meIt || hunt.beast ? 1.35 : 1));
     me.history.push(me.pos.clone().sub(before).divideScalar(dt));
     if (me.history.length > 8) me.history.shift();
     me.vel.set(0,0,0);
@@ -421,14 +585,14 @@ function updatePlayer(dt, input) {
   // body turns to follow where you look (the bat model faces +z, the camera looks -z)
   const f = V(0,0,-1).applyQuaternion(input.head.q), yaw = Math.atan2(f.x, f.z);
   let diff = Math.atan2(Math.sin(yaw-me.yaw), Math.cos(yaw-me.yaw));
-  if (Math.abs(diff) > 0.5) me.yaw += Math.sign(diff)*Math.min(Math.abs(diff), 3*dt);
+  if (Math.abs(diff) > 0.15) me.yaw += Math.sign(diff)*Math.min(Math.abs(diff), 4*dt);
   const flip = Q().setFromAxisAngle(UP, Math.PI);
-  const pose = { wings:flight.on, head:me.pos, headQ:input.head.q.clone().multiply(flip), yaw:me.yaw,
+  const pose = { mouth:mouthOpening(dt), wings:flight.on, head:me.pos, headQ:input.head.q.clone().multiply(flip), yaw:me.yaw,
     hands: input.hands.map((h,i) => ({ p:me.hands[i].last, q:h.q.clone().multiply(flip), grip:h.grip, trigger:h.trigger, thumb:h.thumb })) };
   me.bat.pose(pose);
   // mirror: the same pose reflected behind the frame
   const fp = v => V(v.x, v.y, 2*MIRROR - v.z), fq = q => new THREE.Quaternion(-q.x,-q.y,q.z,q.w);
-  me.twin.pose({ wings:flight.on, head:fp(pose.head), headQ:fq(pose.headQ).multiply(flip), yaw:Math.PI-me.yaw,
+  me.twin.pose({ mouth:pose.mouth, wings:flight.on, head:fp(pose.head), headQ:fq(pose.headQ).multiply(flip), yaw:Math.PI-me.yaw,
     hands:[1,0].map(i => ({ p:fp(pose.hands[i].p), q:fq(pose.hands[i].q).multiply(flip), grip:pose.hands[i].grip, trigger:pose.hands[i].trigger, thumb:pose.hands[i].thumb })) });
 }
 
@@ -457,7 +621,7 @@ function updateBot(b, dt) {
   const enemies = everyone.filter(o => o !== b && o.it !== b.it && (o === you ? game.meIt !== b.it : true));
   let near = null, nd = 1e9;
   for (const e of enemies) { const d = b.pos.distanceTo(e.pos); if (d < nd) { nd = d; near = e; } }
-  const dir = V(); let climbing = false, goingUp = false;
+  const dir = V(); let goingUp = false;
   if (game.time >= b.frozen && near && !game.over) {
     if (b.it) {
       // aim ahead of where the target is running
@@ -478,6 +642,10 @@ function updateBot(b, dt) {
       goingUp = nd < 3.5 && b.pos.y < 3;   // cornered: get up high
     } else { b.wander += (Math.random()-0.5)*4*dt; dir.set(Math.sin(b.wander)*0.5, 0, Math.cos(b.wander)*0.5); }
   }
+  moveBat(b, dt, dir, goingUp, b.speed*(b.it ? 1.35 : 1), nd);
+}
+function moveBat(b, dt, dir, goingUp, v, nd) {
+  let climbing = false;
   dir.setY(0); if (dir.length() > 1) dir.normalize();
   b.dir = dir.clone();
   if (dir.lengthSq() > 0.01) {
@@ -497,34 +665,221 @@ function updateBot(b, dt) {
   if (climbing) { b.vy = 3; b.climb = 0.5; }
   else if (b.grounded) { b.vy = -1; if (dir.lengthSq() > 0.01 && (Math.random() < dt*0.3 || (goingUp && nd < 2.5 && Math.random() < dt*4))) b.vy = 4.5; }
   else b.vy -= 9.8*dt;
-  const v = b.speed*(b.it ? 1.35 : 1);
   b.grounded = moveBody(b.pos, V(dir.x*v*dt, b.vy*dt, dir.z*v*dt));
-  b.stride += dt*(climbing ? 9 : v*3*dir.length());
-  const yawQ = Q().setFromAxisAngle(UP, b.yaw), swing = Math.sin(b.stride)*(climbing ? 1 : Math.min(1,dir.length())), flap = Math.sin(game.time*12)*0.3;
-  const hands = [1,-1].map(s => {
-    const p = climbing ? V(s*0.35, 0.15+s*swing*0.35, 0.35)
-      : b.grounded ? V(s*0.45, -0.7+Math.max(0,s*swing)*0.3, 0.15+s*swing*0.35) : V(s*0.8, -0.3+flap, 0);
-    return { p:p.applyQuaternion(yawQ).add(b.pos), q:yawQ, grip:0, trigger:0 };
+  const moving = dir.length();
+  const yawTarget = Q().setFromAxisAngle(UP, b.yaw);
+  b.turn ||= yawTarget.clone(); b.turn.slerp(yawTarget, Math.min(1, 10*dt));   // turn smoothly
+  const yawQ = b.turn;
+  b.stride = (b.stride || 0) + dt*(climbing ? 1.6 : Math.min(2.6, v*moving*0.85));
+  b.steps ||= [{}, {}];
+  const floorY = b.pos.y - 0.82, flap = Math.sin(game.time*12)*0.3;
+  const local = (x,y,z) => V(x,y,z).applyQuaternion(yawQ).add(b.pos);
+  const hands = [1,-1].map((s,i) => {
+    const step = b.steps[i], phase = (b.stride + i*0.5) % 1;
+    let p;
+    if (climbing) { const reach = Math.sin(phase*Math.PI*2); p = local(s*0.35, 0.12+reach*0.35, 0.38); step.plant = null; }
+    else if (!b.grounded) { p = local(s*0.8, -0.3+flap, -0.05); step.plant = null; }
+    else if (moving < 0.1) { p = local(s*0.36, floorY-b.pos.y, 0.12); step.plant = null; }
+    else if (phase < 0.4) {   // swinging forward in an arc
+      const t = phase/0.4, ease = t*t*(3-2*t);
+      step.from ||= (step.plant || local(s*0.4, floorY-b.pos.y, -0.25)).clone();
+      p = step.from.clone().lerp(local(s*0.4, floorY-b.pos.y, 0.5), ease);
+      p.y = floorY + Math.sin(t*Math.PI)*0.28;
+      step.plant = p.clone();
+    } else {   // planted on the floor, pushing
+      step.from = null;
+      step.plant ||= local(s*0.4, floorY-b.pos.y, 0.4);
+      step.plant.y = floorY;
+      if (step.plant.distanceTo(b.pos) > 1.3) step.plant = local(s*0.4, floorY-b.pos.y, 0.3);
+      p = step.plant.clone();
+    }
+    // ease between poses so hands never jump
+    step.now ||= p.clone();
+    if (step.now.distanceTo(p) > 1.5) step.now.copy(p); else step.now.lerp(p, Math.min(1, 22*dt));
+    return { p:step.now.clone(), q:yawQ, grip:0, trigger:0, thumb:0 };
   });
   b.bat.pose({ head:b.pos, headQ:yawQ, yaw:b.yaw, hands });
 }
+const wrist = label(0.22,0.07,256); scene.add(wrist);
+function updateWrist(input) {
+  const hand = me.hands[0].last; if (!hand) return;
+  wrist.position.copy(hand).add(V(0,0.14,0)); wrist.quaternion.copy(input.head.q);
+  wrist.write(flight.empty ? `RECHARGE ${Math.round(flight.energy*10)}%` : `WINGS ${'|'.repeat(Math.ceil(flight.energy))} ${Math.ceil(flight.energy)}s`, flight.empty || flight.energy <= 2 ? '#ff6655' : '#7dffc0');
+}
 function buttonText(input) {
-  const on = key => input.hands.some(h => key === 'fly' ? h.fly : h[key] > 0.3);
-  return [['grip','GRIP'],['trigger','TRIGGER'],['thumb','A/X'],['fly','Y/B WINGS']].map(([k,n]) => on(k) ? `[${n}]` : '-').join(' ');
+  const on = key => key === 'fly' ? input.hands.every(h => h.fly) : input.hands.some(h => h[key] > 0.3);
+  return [['grip','GRIP'],['trigger','TRIGGER'],['thumb','A/X'],['fly','B+Y WINGS']].map(([k,n]) => on(k) ? `[${n}]` : '-').join(' ');
 }
 function dress() { me.bat.wear(shop.on, true); me.twin.wear(shop.on, false); }
 const wingText = () => flight.empty ? `Wings recharging ${Math.ceil((10-flight.energy)/0.4)}s` : `Wings ${Math.ceil(flight.energy)}s`;
 dress(); shopText();
-function travel(x) { me.pos.set(x,0.86,-3); me.vel.set(0,0,0); me.started = false; me.history = []; me.hands.forEach(h => { h.last = null; h.touching = false; h.gripped = false; }); }
+function travel(x, z = x === LX ? 4 : -3) { me.pos.set(x,0.86,z); me.vel.set(0,0,0); me.started = false; me.history = []; me.hands.forEach(h => { h.last = null; h.touching = false; h.gripped = false; }); }
 function startTag() {
-  game.mode = 'tag'; travel(0); clearInfection();
+  game.mode = 'tag'; travel(0); clearInfection(); showHunt(false);
   [[0,11],[-10,4],[10,4],[8,-10]].forEach(([x,z],i) => bots[i].pos.set(x,0.86,z));
   const first = bots[Math.random()*bots.length|0]; infect(first); first.frozen = game.time + 8; sfx.start();
 }
 function toLobby() {
-  shopText(); game.mode = 'lobby'; travel(LX); clearInfection(); sfx.start();
+  shopText(); game.mode = 'lobby'; travel(LX); clearInfection(); showHunt(false); me.bat.monster(false); me.twin.monster(false); hunt.beast = false; dress(); sfx.start();
 }
 const hitting = button => me.hands.some(h => h.last && h.last.distanceTo(button.pos) < 0.32);
+/* ---------- BE THE MONSTER ---------- */
+const SX = -60, ROUND = 270, DISGUISE = 30;
+block(SX,-0.5,0, 12,1,12, 0x2f1d2a); block(SX,2.5,-5.5, 12,6,1, 0x2a1424); block(SX,2.5,5.5, 12,6,1, 0x2a1424); block(SX-5.5,2.5,0, 1,6,10, 0x2a1424); block(SX+5.5,2.5,0, 1,6,10, 0x2a1424);
+const pickSign = label(5,1.2); pickSign.write('CHOOSE YOUR ROLE','#ff5a6e'); pickSign.position.set(SX,3,-4.9); scene.add(pickSign);
+const monsterPick = makeButton(SX-1.3,0.6,1.3, 'MONSTER', 0xff2b3d), survivorPick = makeButton(SX+1.3,0.6,1.3, 'SURVIVOR', 0x3dff8b), backPick = makeButton(SX,0.6,4.4, 'BACK', 0xffc83d);
+for (const x of [-4,4]) { cone(scene, lambert(0x14241a), 1, 2.6, SX+x,0,-3.5); cone(scene, glow(0x8a0f1e), 0.18, 0.35, SX+x,2.6,-3.5); }
+// the door in the lobby
+block(LX+9.9,1.6,5, 0.2,3.2,2.4, 0x6e1822);
+for (const z of [3.7,6.3]) add(scene, boxG, glow(0xff2b3d), LX+9.7,1.6,z, 0.15,3.2,0.15);
+const doorSign = label(3,0.6); doorSign.write('BE THE MONSTER','#ff5a6e'); doorSign.position.set(LX+9.6,3.7,5); doorSign.rotation.y = -Math.PI/2; scene.add(doorSign);
+const doorButton = makeButton(LX+8.9,0.6,5, 'ENTER', 0xff2b3d); doorButton.sign.rotation.y = -Math.PI/2;
+const doorArrow = label(1.5,0.3,384); doorArrow.write('MONSTER DOOR >','#ff8a96'); doorArrow.position.set(LX+3.6,0.9,3.2); scene.add(doorArrow);
+
+const hunt = { crew:null, boss:null, role:null, t:0, beast:false, over:0, result:'', carry:[null,null], handWas:[null,null], roarAt:0, pause:0 };
+const clock3d = label(4,1); clock3d.position.set(0,7,0); clock3d.visible = false; scene.add(clock3d);
+const PEOPLE = [['COWARD',2.3],['BRAVE ONE',2.5],['RUNNER',3.0],['SMART ONE',2.5],['HELPER',2.4],['PANICKED ONE',2.7],['SNEAKY ONE',1.9],['LEADER',2.6]];
+const PILLARS = [[-6,3],[6,3],[0,7],[-8,-7],[7,-5],[-11,10],[11,11]];
+function makeCrew() {
+  if (hunt.crew) return;
+  const mk = (name, speed) => ({ name, speed, pos:V(), vel:V(), vy:0, yaw:0, stride:0, wander:Math.random()*6, grounded:true, frozen:0, bat:new Bat(false,'') , tag:label(0.9,0.2,384) });
+  hunt.crew = PEOPLE.map(([n,v]) => { const c = mk(n,v); c.tag.write(n); scene.add(c.tag); return c; });
+  hunt.boss = mk('MONSTER', 2.9); hunt.boss.bat.monster(true);
+}
+function showHunt(on) {
+  clock3d.visible = on;
+  hunt.crew?.forEach(c => { c.bat.root.visible = c.tag.visible = on && !c.gone; });
+  if (hunt.boss) hunt.boss.bat.root.visible = on && hunt.role === 'survivor';
+}
+function startHunt(role) {
+  makeCrew(); game.mode = 'monster'; clearInfection();
+  Object.assign(hunt, { role, t:0, beast:false, over:0, result:'', carry:[null,null], handWas:[null,null], roarAt:0, pause:0 });
+  travel(0);
+  hunt.crew.forEach((c,i) => { const a = i*Math.PI/4; c.pos.set(Math.sin(a)*4.5, 0.86, Math.cos(a)*4.5+1); Object.assign(c, { gone:false, out:0, held:false, thrown:0, vy:0, frozen:0, climb:0, steps:null }); c.bat.root.scale.setScalar(1); c.bat.root.position.set(0,0,0); });
+  hunt.boss.pos.set(0,0.86,13); hunt.boss.steps = null;
+  showHunt(true); sfx.start();
+}
+function escape(b, threat) {   // the best of 16 ways to get away
+  let best = -1e9; const out = V();
+  for (let k=0;k<16;k++) {
+    const test = V(Math.sin(k*Math.PI/8), 0, Math.cos(k*Math.PI/8));
+    const room = clearance(b.pos.clone().add(V(0,-0.4,0)), test, 5), spot = b.pos.clone().addScaledVector(test, Math.min(room,3));
+    const score = Math.hypot(spot.x-threat.x, spot.z-threat.z) + room*0.6;
+    if (score > best) { best = score; out.copy(test); }
+  }
+  return out;
+}
+function hide(b, threat) {   // get behind the closest pillar, on the far side from the monster
+  let best = null, bd = 1e9;
+  for (const [x,z] of PILLARS) {
+    const spot = V(x-threat.x, 0, z-threat.z).normalize().multiplyScalar(1.5).add(V(x,b.pos.y,z));
+    const d = spot.distanceTo(b.pos) + (spot.distanceTo(threat) < 6 ? 20 : 0);
+    if (d < bd) { bd = d; best = spot; }
+  }
+  const to = best.sub(b.pos).setY(0); return to.length() < 0.4 ? to.set(0,0,0) : to.normalize();
+}
+function wander(b, dt) { b.wander += (Math.random()-0.5)*4*dt; if (Math.hypot(b.pos.x,b.pos.z) > 12) b.wander = Math.atan2(-b.pos.x,-b.pos.z); return V(Math.sin(b.wander)*0.45, 0, Math.cos(b.wander)*0.45); }
+function think(c, dt, threat) {
+  const d = threat ? Math.hypot(c.pos.x-threat.x, c.pos.z-threat.z) : 99;
+  let dir = null, speed = c.speed;
+  const toward = p => { const v = p.clone().sub(c.pos).setY(0); return v.length() > 1.5 ? v.normalize() : V(); };
+  const leader = hunt.crew[7];
+  if (threat) switch (c.name) {
+    case 'COWARD': if (d < 17) dir = d < 3.5 ? escape(c,threat) : hide(c,threat); break;
+    case 'BRAVE ONE': if (d < 4) dir = escape(c,threat); else if (d < 14) dir = toward(threat); break;
+    case 'RUNNER': if (d < 18) dir = escape(c,threat); break;
+    case 'SMART ONE': if (d < 18) dir = d < 4.5 ? escape(c,threat) : hide(c,threat); break;
+    case 'HELPER': { const friend = hunt.crew.find(o => o !== c && !o.gone && o.pos.distanceTo(threat) < 6); if (d < 5) dir = escape(c,threat); else if (friend) dir = toward(friend.pos); break; }
+    case 'PANICKED ONE': if ((c.flip -= dt) > 0 === false) { c.flip = 0.5+Math.random()*0.6; const a = Math.random()*6.3; c.panic = d < 3 ? escape(c,threat) : V(Math.sin(a),0,Math.cos(a)); } dir = c.panic; break;
+    case 'SNEAKY ONE': if (d < 5) { dir = escape(c,threat); speed = 2.8; } else if (d < 18) dir = hide(c,threat); break;
+    case 'LEADER': if (d < 13) dir = escape(c,threat); break;
+  }
+  if (threat && !dir && (c.name === 'HELPER' || c.name === 'PANICKED ONE') && !leader.gone) dir = toward(leader.pos);
+  return { dir:dir ? dir.clone() : wander(c,dt), speed, d, goingUp:d < 3.5 && c.pos.y < 3 };
+}
+function catchCrew(c) { if (c.gone || c.out) return; c.out = game.time; c.held = false; c.thrown = 0; tone(700, 0.3, 0.3, 'triangle', 0, 2); hiss(0.3, 1500, 0.4); }
+function endHunt(monsterWins, message) {
+  if (hunt.over) return;
+  hunt.over = game.time; const won = monsterWins === (hunt.role === 'monster');
+  const caught = hunt.crew.filter(c => c.gone || c.out).length;
+  hunt.result = `${monsterWins ? 'MONSTER WINS' : 'SURVIVORS WIN'}\n${message}\nCaught ${caught} of 8  -  ${Math.floor(hunt.t/60)}:${String(Math.floor(hunt.t%60)).padStart(2,'0')}`;
+  if (won) { earn(100); [523,659,784,1047].forEach((f,i) => tone(f, 0.4, 0.3, 'triangle', i*0.15)); }
+  else [392,330,262,196].forEach((f,i) => tone(f, 0.5, 0.25, 'sawtooth', i*0.22));
+}
+function transform() {
+  hunt.beast = true; hunt.changed = game.time; me.bat.monster(true); me.twin.monster(true); onTag(null);
+  tone(90, 1.4, 0.5, 'sawtooth', 0, 3); tone(137, 1.4, 0.4, 'square', 0.1, 2.5); hiss(1.2, 900, 0.7);
+}
+function updateMonster(dt, input) {
+  const monsterRole = hunt.role === 'monster', boss = hunt.boss;
+  if (!hunt.over) hunt.t += dt;
+  if (monsterRole && !hunt.beast && !hunt.over && (input.hands[0].thumb > 0.6 || hunt.t >= DISGUISE)) transform();
+  const threat = monsterRole ? (hunt.beast ? me.pos : null) : boss.pos;
+
+  // grabbing, carrying, throwing and roaring
+  if (monsterRole && hunt.beast && !hunt.over) input.hands.forEach((h,i) => {
+    const hand = me.hands[i].last; if (!hand) return;
+    const speed = hunt.handWas[i] ? hand.clone().sub(hunt.handWas[i]).divideScalar(dt) : V(); hunt.handWas[i] = hand.clone();
+    let c = hunt.carry[i];
+    if (h.grip > 0.6 && !c && !h.wasGrip) {
+      c = hunt.crew.find(o => !o.gone && !o.out && !o.held && !o.thrown && o.pos.clone().add(V(0,-0.3,0)).distanceTo(hand) < 0.75);
+      if (c) { c.held = true; hunt.carry[i] = c; sfx.tap(); }
+    } else if (h.grip < 0.4 && c) { hunt.carry[i] = null; c.held = false; c.thrown = game.time; c.fly = speed.clampLength(0,10).add(V(0,2,0)); sfx.whoosh(); }
+    h.wasGrip = h.grip > 0.6;
+    if (hunt.carry[i]) hunt.carry[i].pos.copy(hand).add(V(0,0.1,0));
+    if (h.trigger > 0.8 && game.time > hunt.roarAt) { hunt.roarAt = game.time + 15; tone(70, 1, 0.6, 'sawtooth', 0, 1.8); hiss(0.9, 500, 0.8); hunt.crew.forEach(o => { if (o.pos.distanceTo(me.pos) < 9) o.frozen = game.time + 2.5; }); }
+  });
+
+  for (const c of hunt.crew) {
+    if (c.gone) continue;
+    let size = 1;
+    if (c.out) {   // cartoon takedown: spin, float up, shrink and vanish
+      const t = (game.time - c.out)/0.9;
+      if (t >= 1) { c.gone = true; c.bat.root.visible = c.tag.visible = false; continue; }
+      size = 1 - t; c.pos.y += dt*1.5; c.yaw += dt*18;
+    }
+    if (c.out || c.held || c.thrown) {
+      if (c.thrown) { c.fly.y -= 9.8*dt; moveBody(c.pos, c.fly.clone().multiplyScalar(dt)); if (game.time - c.thrown > 0.9) catchCrew(c); }
+      const q = Q().setFromAxisAngle(UP, c.yaw), kick = Math.sin(game.time*20)*0.3;
+      c.bat.pose({ head:c.pos, headQ:q, yaw:c.yaw, hands:[1,-1].map(d => ({ p:V(d*0.6,0.1+d*kick,0).applyQuaternion(q).add(c.pos), q, grip:0, trigger:0 })) });
+      c.bat.grow(size, c.pos);
+    } else {
+      const plan = hunt.over ? { dir:V(), speed:0, d:99 } : think(c, dt, threat);
+      if (game.time < c.frozen) plan.dir.set(0,0,0);
+      moveBat(c, dt, plan.dir, plan.goingUp, plan.speed, plan.d);
+    }
+    c.tag.position.copy(c.pos).add(V(0,0.55,0)); c.tag.quaternion.copy(input.head.q);
+  }
+
+  if (!monsterRole) {   // the computer monster hunts you and everyone else
+    const head = Math.max(0, 20 - hunt.t);
+    let target = me.pos, best = me.pos.distanceTo(boss.pos)*0.85;
+    for (const c of hunt.crew) if (!c.gone && !c.out && c.pos.distanceTo(boss.pos) < best) { best = c.pos.distanceTo(boss.pos); target = c.pos; }
+    const go = head || hunt.over || game.time < hunt.pause ? V() : target.clone().sub(boss.pos);
+    moveBat(boss, dt, go, target.y > boss.pos.y+0.6, 3.0, best);
+    boss.bat.grow(1.6, boss.pos);
+    if (!hunt.over && !head && game.time >= hunt.pause) {
+      const near = p => Math.hypot(p.x-boss.pos.x, p.z-boss.pos.z) < 0.95 && Math.abs(p.y-boss.pos.y) < 1.1;
+      if (near(me.pos)) { onTag(null); endHunt(true, 'You were caught!'); }
+      else { const c = hunt.crew.find(o => !o.gone && !o.out && near(o.pos)); if (c) { catchCrew(c); hunt.pause = game.time + 2; } }
+    }
+  } else if (hunt.beast) {
+    const k = 1 + 0.4*Math.min(1, game.time - hunt.changed);   // you swell up in the mirror
+    me.twin.grow(k, V(me.pos.x, me.pos.y, 2*MIRROR - me.pos.z));
+  }
+
+  const alive = hunt.crew.filter(c => !c.gone && !c.out).length;
+  if (!hunt.over) {
+    if (alive === 0 && (monsterRole || hunt.t > ROUND)) endHunt(true, 'Everyone was caught!');
+    else if (hunt.t >= ROUND) endHunt(false, 'Time is up!');
+  } else if (game.time - hunt.over > 14) { toLobby(); return; }
+  const left = Math.max(0, ROUND - hunt.t), time = `${Math.floor(left/60)}:${String(Math.floor(left%60)).padStart(2,'0')}`;
+  clock3d.write(time, left < 30 ? '#ff5a6e' : '#ffffff'); clock3d.lookAt(me.pos.x, clock3d.position.y, me.pos.z);
+  const status = hunt.over ? hunt.result : monsterRole
+    ? (hunt.beast ? `GRIP grab, let go to throw\n${game.time > hunt.roarAt ? 'TRIGGER to roar' : 'Roar in ' + Math.ceil(hunt.roarAt-game.time) + 's'}` : `Act innocent... press X to transform\nAuto in ${Math.ceil(DISGUISE-hunt.t)}s`)
+    : (hunt.t < 20 ? `HIDE! The monster wakes in ${Math.ceil(20-hunt.t)}s` : 'SURVIVE! Stay away from the monster');
+  hud.write(`${status}\n${hunt.over ? 'Yellow ball = lobby' : time + '   ' + alive + ' survivors'}`, hunt.over || hunt.beast ? '#ff8a96' : '#ffffff');
+}
 function updateTag(dt) {
   if (game.over) { if (game.time - game.over > 5) toLobby(); return; }
   if (game.meIt && game.time > game.frozen) {
@@ -542,12 +897,22 @@ function step(dt, input) {
   updatePlayer(dt, input);
   const inTag = game.mode === 'tag';
   me.twin.root.visible = !inTag && Math.abs(me.pos.x - LX) < 2 && me.pos.z > MIRROR && me.pos.z < 0; bots.forEach(b => b.bat.root.visible = inTag); hud.visible = true;
-  updateFlyers(game.time);
+  updateFlyers(game.time); updateXmas(game.time, dt); updateWrist(input);
   hud.position.copy(V(0,0.28,-1.2).applyQuaternion(input.head.q).add(me.pos)); hud.quaternion.copy(input.head.q);
+  if (game.mode === 'monster') {
+    if (hitting(lobbyButton)) { toLobby(); return; }
+    updateMonster(dt, input); return;
+  }
+  if (game.mode === 'select') {
+    hud.write('Touch MONSTER or SURVIVOR', '#ffffff');
+    if (hitting(monsterPick)) startHunt('monster'); else if (hitting(survivorPick)) startHunt('survivor'); else if (hitting(backPick)) toLobby();
+    return;
+  }
   if (!inTag) {
     hud.write(`Coins ${shop.coins}   ${wingText()}\n${buttonText(input)}`, '#ffffff');
     updateShop();
     if (hitting(playButton)) startTag();
+    else if (hitting(doorButton)) { game.mode = 'select'; travel(SX, 3); sfx.start(); }
     return;
   }
   if (!game.meIt && !game.over) { shop.timer += dt; if (shop.timer >= 2) { shop.timer = 0; earn(1); } }
@@ -594,11 +959,34 @@ function startAudio() {
   for (const hz of [55, 82.5]) { const o = audio.createOscillator(), v = audio.createGain(); o.frequency.value = hz; v.gain.value = 0.06; o.connect(v).connect(audio.destination); o.start(); }
   const tune = [220,262,330,311,220,208,262,196]; let n = 0;
   setInterval(() => {
+    if (game.mode === 'lobby') {   // Jingle Bells, played softly
+      const jingle = [659,659,659,0,659,659,659,0,659,784,523,587,659,0,0,0,698,698,698,698,698,659,659,659,659,587,587,659,587,0,784,0];
+      const bell = jingle[n++ % jingle.length];
+      if (bell) { tone(bell, 0.45, 0.07, 'sine'); tone(bell*2, 0.25, 0.025, 'sine'); }
+      return;
+    }
     const note = tune[n++ % tune.length];
     tone(note, 0.9, 0.09, 'triangle');
-    if (game.mode === 'tag') { tone(note/2, 0.15, 0.14, 'square'); tone(note/2, 0.15, 0.14, 'square', 0.3); }
+    if (game.mode !== 'lobby') { tone(note/2, 0.15, 0.14, 'square'); tone(note/2, 0.15, 0.14, 'square', 0.3); }
     if (Math.random() < 0.25) tone(2200+Math.random()*900, 0.08, 0.08, 'sine', 0.2, 1.5);   // bat squeak
-  }, 600);
+  }, 320);
+}
+let mic = null, mouth = 0, quiet = 0.01;
+function mouthOpening(dt) {
+  if (!mic) return 0;
+  mic.node.getFloatTimeDomainData(mic.data);
+  const loud = Math.sqrt(mic.data.reduce((sum,v) => sum + v*v, 0)/mic.data.length);
+  quiet += (loud - quiet) * (loud < quiet ? 0.2 : 0.002);      // learns the background noise
+  const target = Math.min(1, Math.max(0, (loud - quiet*2 - 0.008)*12));
+  mouth += (target - mouth) * Math.min(1, dt*(target > mouth ? 30 : 12));   // opens fast, closes softer
+  return mouth < 0.02 ? 0 : mouth;
+}
+async function startMic() {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio:{ echoCancellation:true, noiseSuppression:true } });
+  const context = audio || new AudioContext(); await context.resume();
+  const node = context.createAnalyser(); node.fftSize = 512;
+  context.createMediaStreamSource(stream).connect(node);   // only measured here, never played or sent anywhere
+  mic = { node, data:new Float32Array(node.fftSize) };
 }
 const last = { head:{p:V(0,1.4,0), q:Q()}, hands:[-0.3,0.3].map(x => ({p:V(x,0.9,-0.3), q:Q(), grip:0, trigger:0})) };
 let pads = [];
@@ -625,19 +1013,26 @@ renderer.setAnimationLoop((t, frame) => {
   if (renderer.xr.isPresenting && frame) {
     if (readXR(frame)) { step(dt, last); rig.position.copy(me.offset); }
   } else { // flat preview
-    game.time += dt; bots.forEach(b => updateBot(b, dt)); updateFlyers(game.time);
+    game.time += dt; bots.forEach(b => updateBot(b, dt)); updateFlyers(game.time); updateXmas(game.time, dt);
     me.bat.root.visible = false;
-    camera.position.set(Math.sin(t/9000)*12, 7, Math.cos(t/9000)*12); camera.lookAt(0,1,0);
+    const a = t/5000;   // stand in the lobby and slowly turn all the way round
+    camera.position.set(LX, 3, 4.5); camera.lookAt(LX + Math.sin(a)*5, 1.4, 4.5 - Math.cos(a)*5);
     hud.visible = false;
   }
   renderer.render(scene, camera);
 });
 
 const button = document.getElementById('go'), note = document.getElementById('note');
+const micButton = document.getElementById('mic');
+micButton.onclick = async () => {
+  startAudio();
+  try { await startMic(); micButton.textContent = 'MIC ON'; micButton.disabled = true; }
+  catch { micButton.textContent = 'MIC BLOCKED'; note.textContent = 'Allow the microphone for this site in your browser settings, then reload.'; }
+};
 const vr = await navigator.xr?.isSessionSupported('immersive-vr').catch(() => false);
 button.textContent = vr ? 'ENTER VR' : 'VR not available here';
 button.disabled = !vr;
-if (!vr) note.textContent = 'Open this page in the browser on your Quest to play.';
+if (!vr) note.textContent = 'Version 16 lobby preview. It turns slowly. Open this on your Quest to play.';
 button.onclick = async () => {
   startAudio();
   renderer.xr.setReferenceSpaceType('local-floor');
@@ -646,6 +1041,10 @@ button.onclick = async () => {
   me.bat.root.visible = true; toLobby();
   session.addEventListener('end', () => rig.position.set(0,0,0));
 };
+
+
+
+
 
 
 
