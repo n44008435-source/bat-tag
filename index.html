@@ -112,6 +112,13 @@ class Bat {
         fingers:[0,1,2].map(() => ({a:rod(M.body), b:rod(M.body), claw:cone(this.root, M.black, 0.02,0.06, 0,0,0)})) };
     });
   }
+  wear(on, firstPerson) {
+    this.extra?.forEach(o => o.removeFromParent()); this.extra = [];
+    const group = parent => { const g = new THREE.Group(); parent.add(g); this.extra.push(g); return g; };
+    if (on.moon) { const g = group(this.torso); g.position.set(0,-0.31,0.13); makeMoon(g); }
+    if (on.bow && !firstPerson) { const g = group(this.head); g.position.set(0.17,0.2,0.09); g.rotation.z = -0.4; makeBow(g); }
+    this.arms.forEach(a => a.fingers.forEach(f => f.claw.material = on.claws ? pink : M.black));
+  }
   setIt(it) { this.root.traverse(o => { if (o.material===M.body && it) o.material=M.it; else if (o.material===M.it && !it) o.material=M.body; }); }
   pose(p) {
     const yaw = Q().setFromAxisAngle(UP, p.yaw);
@@ -128,7 +135,8 @@ class Bat {
       stretch(a.upper, shoulder, elbow, 0.08); stretch(a.fore, elbow, hand, 0.07);
       a.elbow.position.copy(elbow); a.cuff.position.lerpVectors(elbow, hand, 0.88); a.palm.position.copy(hand);
       a.fingers.forEach((f,k) => {
-        const curl = k===0 ? p.hands[i].trigger : p.hands[i].grip;
+        const inner = i===0 ? k===0 : k===2;
+        const curl = k===1 ? p.hands[i].trigger : inner ? (p.hands[i].thumb || 0) : p.hands[i].grip;
         const base = V(0,0,1).applyAxisAngle(UP, (k-1)*0.5);
         const bent = x => base.clone().applyAxisAngle(V(1,0,0), x*curl).applyQuaternion(rot);
         const d1 = bent(1.2), d2 = bent(2.6);
@@ -142,7 +150,7 @@ class Bat {
       for (let k=0;k<8;k++) {
         if (k===0) { pts.push(at(-s*0.08,-0.56,-0.07)); continue; }
         const on = k%2 ? top[(k-1)/2].clone().lerp(top[(k-1)/2+1],0.5) : top[k/2].clone();
-        pts.push(on.addScaledVector(down, k%2 ? 0.38-k*0.01 : 0.22));
+        pts.push(on.addScaledVector(down, (k%2 ? 0.38-k*0.01 : 0.22) * (p.wings ? 1.9 : 1)));
       }
       const pos = a.wing.geometry.attributes.position;
       pts.forEach((v,k) => pos.setXYZ(k, v.x, v.y, v.z));
@@ -180,6 +188,7 @@ const MIRROR = -6, LX = 60;
 const title = label(10,2); title.write('BAT TAG','#b46bff'); title.position.set(0,6,14); title.rotation.y = Math.PI; scene.add(title);
 
 /* lobby */
+block(LX-1.75,1.3,-8, 0.15,2.6,4, 0x1b1528); block(LX+1.75,1.3,-8, 0.15,2.6,4, 0x1b1528); block(LX,2.7,-8, 3.65,0.15,4, 0x1b1528);
 block(LX,-0.5,0, 20,1,20, 0x2f2842);
 block(LX,3.5,10.5, 22,8,1, 0x241d33); block(LX,3.5,-10.5, 22,8,1, 0x241d33);
 block(LX+10.5,3.5,0, 1,8,20, 0x241d33); block(LX-10.5,3.5,0, 1,8,20, 0x241d33);
@@ -198,6 +207,51 @@ function makeButton(x,y,z, text, color) {
 }
 const playButton = makeButton(LX+1.6,0.55,-4.2, 'HIT TO PLAY', 0x3dff8b);
 const lobbyButton = makeButton(2.5,0.55,-4, 'LOBBY', 0xffc83d);
+
+// cosmetics shop
+const saved = (() => { try { return JSON.parse(localStorage.getItem('batshop')) || {}; } catch { return {}; } })();
+const shop = { coins: saved.coins ?? 200, owned: saved.owned || {}, on: saved.on || {}, chosen:null, timer:0, touching:{} };
+const save = () => { try { localStorage.setItem('batshop', JSON.stringify({ coins:shop.coins, owned:shop.owned, on:shop.on })); } catch {} };
+function earn(n) { shop.coins += n; save(); }
+const pink = glow(0xff5fc0);
+function makeBow(parent) { for (const d of [-1,1]) cone(parent, pink, 0.05,0.1, d*0.1,0,0, 0.5).rotation.z = d*Math.PI/2; add(parent, sphereG, pink, 0,0,0, 0.045,0.045,0.045); }
+function makeMoon(parent) {
+  add(parent, new THREE.TorusGeometry(0.04,0.014,8,20,4.3), glow(0xfff2a8)).rotation.z = 1;
+}
+const items = [
+  { id:'moon', name:'MOON PENDANT', price:150, x:-3.3 },
+  { id:'bow', name:'PINK BOW', price:100, x:-2.4 },
+  { id:'claws', name:'PINK CLAWS', price:200, x:-1.5 },
+];
+for (const it of items) {
+  it.pos = V(LX+it.x, 0.6, -4.3);
+  block(it.pos.x, 0.2, -4.3, 0.5,0.4,0.5, 0x6a4c93);
+  const show = new THREE.Group(); show.position.copy(it.pos); show.scale.setScalar(1.6); scene.add(show);
+  if (it.id==='moon') makeMoon(show); else if (it.id==='bow') makeBow(show);
+  else for (const d of [-1,0,1]) cone(show, pink, 0.025,0.09, d*0.06,-0.03,0);
+  it.sign = label(0.85,0.3,384); it.sign.position.set(it.pos.x, 1.02+(it.id==='bow'?0.32:0), -4.3); scene.add(it.sign);
+}
+const confirmButton = makeButton(LX-2.4,0.5,-3.3, 'CONFIRM', 0x3dc8ff);
+const shopSign = label(3,0.8); shopSign.position.set(LX-2.4,2,-4.7); scene.add(shopSign);
+function shopText(message) {
+  shopSign.write(message || `SHOP\nCoins: ${shop.coins}`);
+  for (const it of items) it.sign.write(`${it.name}\n${shop.on[it.id] ? 'WEARING' : shop.owned[it.id] ? 'OWNED' : it.price+' coins'}`, shop.chosen===it.id ? '#6dffb0' : '#ffffff');
+}
+function updateShop() {
+  // only counts when a hand first goes in, so one touch is one click
+  const tapped = (key, pos) => { const inside = me.hands.some(h => h.last && h.last.distanceTo(pos) < 0.27); const first = inside && !shop.touching[key]; shop.touching[key] = inside; return first; };
+  for (const it of items) if (tapped(it.id, it.pos)) {
+    if (shop.owned[it.id]) { shop.on[it.id] = !shop.on[it.id]; shop.chosen = null; dress(); shopText(); }
+    else { shop.chosen = it.id; shopText(`${it.name}\nHit CONFIRM to buy`); }
+    save(); sfx.tap();
+  }
+  if (tapped('confirm', confirmButton.pos)) {
+    const it = items.find(i => i.id === shop.chosen);
+    if (!it) shopText('Touch an item first');
+    else if (shop.coins < it.price) { shopText('NOT ENOUGH COINS'); tone(150, 0.4, 0.3, 'square'); }
+    else { shop.coins -= it.price; shop.owned[it.id] = shop.on[it.id] = true; shop.chosen = null; save(); dress(); shopText(`You bought\n${it.name}!`); sfx.start(); }
+  }
+}
 
 // cave decoration: hanging rock, floor spikes and glowing crystal clusters
 const spike = lambert(0x4d4266);
@@ -233,15 +287,18 @@ function updateFlyers(t) {
   }
 }
 
+solids.push(new THREE.Box3(V(-17,9,-17), V(17,10,17)), new THREE.Box3(V(LX-11,7.5,-11), V(LX+11,8.5,11)));
+
 /* ---------- collision ---------- */
 // pushes a sphere out of the cave; returns the surface direction if it touched
-function resolve(p, r) {
+function resolve(p, r, stepUp = 0) {
   let normal = null;
   for (const b of solids) {
     const c = b.clampPoint(p, V()), d = p.clone().sub(c), len = d.length();
     if (len >= r) continue;
     let n;
-    if (len > 1e-6) { n = d.divideScalar(len); p.copy(c).addScaledVector(n, r); }
+    if (stepUp && b.max.y - p.y < stepUp) { n = V(0,1,0); p.y = b.max.y + r; }   // near the top: lift onto it
+    else if (len > 1e-6) { n = d.divideScalar(len); p.copy(c).addScaledVector(n, r); }
     else { // centre is inside the box: leave by the nearest face
       const faces = [['x',-1,p.x-b.min.x],['x',1,b.max.x-p.x],['y',-1,p.y-b.min.y],['y',1,b.max.y-p.y],['z',-1,p.z-b.min.z],['z',1,b.max.z-p.z]];
       const [ax,sg,dist] = faces.sort((a,b)=>a[2]-b[2])[0];
@@ -259,7 +316,7 @@ function moveBody(pos, delta) {
     pos.add(step);
     for (const [dy,r] of [[0,0.2],[-0.6,0.25]]) {
       const s = pos.clone(); s.y += dy; const before = s.clone();
-      const n = resolve(s, r);
+      const n = resolve(s, r, dy ? 0.2 : 0);
       if (n) { pos.add(s.sub(before)); if (n.y > 0.7) grounded = true; }
     }
   }
@@ -271,6 +328,35 @@ const me = { pos:V(LX,0.86,-3), vel:V(), offset:V(), yaw:0, history:[],
   hands:[0,1].map(() => ({last:null, normal:V(0,1,0), touching:false})), bat:new Bat(true,'3'), twin:new Bat(false,'3') };
 const ARM = 1.3, HAND_R = 0.07;
 
+const flight = { energy:10, empty:false, on:false, prev:[null,null] };
+function updateFlight(dt, input, airborne) {
+  const held = input.hands.some(h => h.fly);
+  flight.on = held;
+  // how fast the hands move compared with your head, so walking around does not count as flapping
+  const rel = input.hands.map(h => h.p.clone().sub(input.head.p));
+  const down = rel.map((r,i) => flight.prev[i] ? Math.max(0, (flight.prev[i].y - r.y)/dt) : 0);
+  flight.prev = rel;
+  const powered = held && !flight.empty;
+  if (powered && airborne) { flight.energy -= dt; if (flight.energy <= 2 && flight.energy + dt > 2) tone(880, 0.3, 0.3, 'square'); }
+  else if (!held || flight.empty) flight.energy = Math.min(10, flight.energy + dt*(flight.empty ? 0.4 : 0.6));
+  if (flight.energy <= 0) { flight.energy = 0; flight.empty = true; }
+  if (flight.empty && flight.energy >= 10) flight.empty = false;
+  if (!held) return;
+  const forward = V(0,0,-1).applyQuaternion(input.head.q).setY(0).normalize();
+  const flap = (down[0] + down[1])/2;
+  if (powered && down[0] > 0.6 && down[1] > 0.6) {
+    me.vel.y = Math.min(me.vel.y + Math.min(flap, 3)*14*dt, 3.5);
+    me.vel.addScaledVector(forward, Math.min(flap, 3)*5*dt);
+    if (!flight.lastFlap || game.time - flight.lastFlap > 0.35) { flight.lastFlap = game.time; sfx.whoosh(); }
+  }
+  const spread = rel.every(r => Math.hypot(r.x, r.z) > 0.4);
+  if (spread && me.vel.y < 0) {   // glide
+    me.vel.y = Math.max(me.vel.y, -0.8);
+    const flat = V(me.vel.x, 0, me.vel.z).lerp(forward.clone().multiplyScalar(3.5), Math.min(1, 2*dt));
+    me.vel.x = flat.x; me.vel.z = flat.z;
+  }
+  const h = Math.hypot(me.vel.x, me.vel.z); if (h > 6) { me.vel.x *= 6/h; me.vel.z *= 6/h; }
+}
 function updatePlayer(dt, input) {
   const world = l => l.clone().add(me.offset);
   if (!me.started) { me.offset.copy(me.pos).sub(input.head.p); me.started = true; }
@@ -283,7 +369,13 @@ function updatePlayer(dt, input) {
     const s = me.hands[i], t = target(h);
     if (!s.last) s.last = t.clone();
     // planted on a floor (or a wall while squeezing GRIP): stays until you lift it even slightly
-    const holds = n => n.y > 0.6 || h.grip > 0.5;
+    const gripping = h.grip > 0.5;
+    // squeezing GRIP: latch on to any surface within reach and hang there until you let go
+    if (gripping) {
+      if (!s.gripped) { const probe = t.clone(), n = resolve(probe, 0.16); if (n) { s.gripped = true; s.last.copy(t); sfx.tap(); } }
+      if (s.gripped) { s.touching = true; push.add(s.last).sub(t); count++; return; }
+    } else if (s.gripped) { s.gripped = false; s.touching = false; s.last.copy(t); return; }
+    const holds = n => n.y > 0.6;
     if (s.touching && holds(s.normal) && t.clone().sub(s.last).dot(s.normal) < 0.015) { push.add(s.last).sub(t); count++; return; }
     const d = t.clone().sub(s.last), steps = Math.max(1, Math.ceil(d.length()/0.05));
     d.divideScalar(steps);
@@ -304,107 +396,138 @@ function updatePlayer(dt, input) {
   });
   if (count) {
     const before = me.pos.clone();
-    move(push.divideScalar(count));
+    move(push.divideScalar(count).multiplyScalar(game.meIt ? 1.35 : 1));
     me.history.push(me.pos.clone().sub(before).divideScalar(dt));
     if (me.history.length > 8) me.history.shift();
     me.vel.set(0,0,0);
+    updateFlight(dt, input, false);
   } else {
     if (me.history.length) {
       const fling = me.history.reduce((a,v)=>a.add(v), V()).divideScalar(me.history.length);
-      if (fling.length() > 1) { me.vel.copy(fling.multiplyScalar(1.15).clampLength(0,7)); if (fling.length() > 2.5) sfx.whoosh(); }
+      if (fling.length() > 1) { me.vel.copy(fling.multiplyScalar(1.15).clampLength(0, game.meIt ? 9 : 7)); if (fling.length() > 2.5) sfx.whoosh(); }
       me.history = [];
     }
+    updateFlight(dt, input, !me.grounded);
     const before = me.pos.clone();
     const grounded = move(me.vel.clone().multiplyScalar(dt));
+    me.grounded = grounded;
     me.vel.copy(me.pos).sub(before).divideScalar(dt);
     if (grounded) me.vel.set(me.vel.x*0.85, 0, me.vel.z*0.85);
   }
-  input.hands.forEach((h,i) => { const s = me.hands[i], t = target(h); if (s.last.distanceTo(t) > 0.45) { s.last.copy(t); s.touching = false; } });
+  input.hands.forEach((h,i) => { const s = me.hands[i], t = target(h); if (s.last.distanceTo(t) > (s.gripped ? 1.2 : 0.45)) { s.last.copy(t); s.touching = false; s.gripped = false; } });
 
   // body turns to follow where you look (the bat model faces +z, the camera looks -z)
   const f = V(0,0,-1).applyQuaternion(input.head.q), yaw = Math.atan2(f.x, f.z);
   let diff = Math.atan2(Math.sin(yaw-me.yaw), Math.cos(yaw-me.yaw));
   if (Math.abs(diff) > 0.5) me.yaw += Math.sign(diff)*Math.min(Math.abs(diff), 3*dt);
   const flip = Q().setFromAxisAngle(UP, Math.PI);
-  const pose = { head:me.pos, headQ:input.head.q.clone().multiply(flip), yaw:me.yaw,
-    hands: input.hands.map((h,i) => ({ p:me.hands[i].last, q:h.q.clone().multiply(flip), grip:h.grip, trigger:h.trigger })) };
+  const pose = { wings:flight.on, head:me.pos, headQ:input.head.q.clone().multiply(flip), yaw:me.yaw,
+    hands: input.hands.map((h,i) => ({ p:me.hands[i].last, q:h.q.clone().multiply(flip), grip:h.grip, trigger:h.trigger, thumb:h.thumb })) };
   me.bat.pose(pose);
   // mirror: the same pose reflected behind the frame
   const fp = v => V(v.x, v.y, 2*MIRROR - v.z), fq = q => new THREE.Quaternion(-q.x,-q.y,q.z,q.w);
-  me.twin.pose({ head:fp(pose.head), headQ:fq(pose.headQ).multiply(flip), yaw:Math.PI-me.yaw,
-    hands:[1,0].map(i => ({ p:fp(pose.hands[i].p), q:fq(pose.hands[i].q).multiply(flip), grip:pose.hands[i].grip, trigger:pose.hands[i].trigger })) });
+  me.twin.pose({ wings:flight.on, head:fp(pose.head), headQ:fq(pose.headQ).multiply(flip), yaw:Math.PI-me.yaw,
+    hands:[1,0].map(i => ({ p:fp(pose.hands[i].p), q:fq(pose.hands[i].q).multiply(flip), grip:pose.hands[i].grip, trigger:pose.hands[i].trigger, thumb:pose.hands[i].thumb })) });
 }
 
 /* ---------- other bats and the rules of tag ---------- */
 const bots = [[0,11,'1',2.4],[-10,4,'2',2.2],[10,4,'4',2.6],[8,-10,'5',2.0]].map(([x,z,n,speed]) =>
   ({ pos:V(x,0.86,z), speed, vy:0, yaw:0, stride:0, wander:Math.random()*6, grounded:true, frozen:0, bat:new Bat(false,n) }));
-const game = { mode:'lobby', it:null, time:0, safe:0, frozen:0, times:0, asIt:0 };
+const game = { mode:'lobby', meIt:false, time:0, frozen:0, over:0 };
 let onTag = () => {};
-function setIt(who) {
-  game.it = who;
-  bots.forEach(b => b.bat.setIt(b === who));
-  me.bat.setIt(!who); me.twin.setIt(!who);
-  game.safe = game.time + 1;
-  if (who) who.frozen = game.time + 3; else { game.frozen = game.time + 2; game.times++; }
+function infect(who) {   // who is a bot, or null for you
+  if (who) { who.it = true; who.frozen = game.time + 2; who.bat.setIt(true); }
+  else { game.meIt = true; game.frozen = game.time + 2; me.bat.setIt(true); me.twin.setIt(true); }
   onTag(who);
+  if (game.meIt && bots.every(b => b.it)) { game.over = game.time; sfx.start(); }
 }
+function clearInfection() {
+  game.meIt = false; game.over = 0; me.bat.setIt(false); me.twin.setIt(false);
+  bots.forEach(b => { b.it = false; b.frozen = 0; b.vy = 0; b.climb = 0; b.bat.setIt(false); });
+}
+const clearance = (from, dir, max) => {   // how far a bat can go before hitting something
+  const ray = new THREE.Ray(from, dir); let best = max;
+  for (const s of solids) { const hit = ray.intersectBox(s, V()); if (hit) best = Math.min(best, hit.distanceTo(from)); }
+  return best;
+};
 function updateBot(b, dt) {
-  const isIt = game.it === b, dir = V();
-  if (game.time >= b.frozen) {
-    if (isIt) {
-      let best = me.pos, bd = b.pos.distanceTo(me.pos)*0.8;
-      for (const o of bots) if (o !== b && b.pos.distanceTo(o.pos) < bd) { bd = b.pos.distanceTo(o.pos); best = o.pos; }
-      dir.copy(best).sub(b.pos);
-    } else {
-      const away = b.pos.clone().sub(game.it ? game.it.pos : me.pos).setY(0);
-      if (away.length() < 9) dir.copy(away.normalize()).addScaledVector(V(b.pos.x,0,b.pos.z), -0.06);
-      else { b.wander += (Math.random()-0.5)*4*dt; dir.set(Math.sin(b.wander)*0.5, 0, Math.cos(b.wander)*0.5); }
-    }
+  const you = { pos:me.pos, it:game.meIt }, everyone = [you, ...bots];
+  const enemies = everyone.filter(o => o !== b && o.it !== b.it && (o === you ? game.meIt !== b.it : true));
+  let near = null, nd = 1e9;
+  for (const e of enemies) { const d = b.pos.distanceTo(e.pos); if (d < nd) { nd = d; near = e; } }
+  const dir = V(); let climbing = false, goingUp = false;
+  if (game.time >= b.frozen && near && !game.over) {
+    if (b.it) {
+      // aim ahead of where the target is running
+      const lead = near.pos.clone();
+      if (near === you) lead.addScaledVector(me.vel, Math.min(0.5, nd/8)); else lead.addScaledVector(near.dir || V(), Math.min(1.5, nd/4));
+      dir.copy(lead).sub(b.pos);
+      goingUp = near.pos.y > b.pos.y + 0.6;
+    } else if (nd < 11) {
+      // try 16 ways out and take the one that gets furthest from every infected bat without running into a corner
+      let best = -1e9;
+      for (let k=0;k<16;k++) {
+        const test = V(Math.sin(k*Math.PI/8), 0, Math.cos(k*Math.PI/8));
+        const room = clearance(b.pos.clone().add(V(0,-0.4,0)), test, 5);
+        const spot = b.pos.clone().addScaledVector(test, Math.min(room, 3));
+        const score = Math.min(...enemies.map(e => Math.hypot(spot.x-e.pos.x, spot.z-e.pos.z))) + room*0.6;
+        if (score > best) { best = score; dir.copy(test); }
+      }
+      goingUp = nd < 3.5 && b.pos.y < 3;   // cornered: get up high
+    } else { b.wander += (Math.random()-0.5)*4*dt; dir.set(Math.sin(b.wander)*0.5, 0, Math.cos(b.wander)*0.5); }
   }
   dir.setY(0); if (dir.length() > 1) dir.normalize();
-  if (dir.lengthSq() > 0.01) { // steer around walls and rocks
-    const from = b.pos.clone(); from.y -= 0.45;
-    for (const turn of [0,0.8,-0.8,1.6,-1.6,2.4,-2.4]) {
-      const test = dir.clone().applyAxisAngle(UP, turn);
-      const ray = new THREE.Ray(from, test.clone().normalize());
-      if (!solids.some(s => { const hit = ray.intersectBox(s, V()); return hit && hit.distanceTo(from) < 1.2; })) { dir.copy(test); break; }
+  b.dir = dir.clone();
+  if (dir.lengthSq() > 0.01) {
+    const chest = b.pos.clone(); chest.y -= 0.4;
+    const ahead = dir.clone().normalize();
+    if (clearance(chest, ahead, 1) < 0.8) {
+      if (goingUp || b.climb > 0 || Math.random() < 0.5*dt*8) b.climb = 1.2;   // go over it
+      if (!(b.climb > 0)) for (const turn of [0.8,-0.8,1.6,-1.6,2.4,-2.4]) {
+        const test = dir.clone().applyAxisAngle(UP, turn);
+        if (clearance(chest, test.clone().normalize(), 1.2) >= 1.2) { dir.copy(test); break; }
+      }
     }
     b.yaw = Math.atan2(dir.x, dir.z);
   }
-  if (b.grounded) { b.vy = -1; if (dir.lengthSq() > 0.01 && Math.random() < dt*0.4) b.vy = 4; }
+  b.climb = Math.max(0, (b.climb || 0) - dt);
+  climbing = b.climb > 0 && b.pos.y < 5.5 && clearance(b.pos.clone().add(V(0,-0.6,0)), V(Math.sin(b.yaw),0,Math.cos(b.yaw)), 1) < 0.7;
+  if (climbing) { b.vy = 3; b.climb = 0.5; }
+  else if (b.grounded) { b.vy = -1; if (dir.lengthSq() > 0.01 && (Math.random() < dt*0.3 || (goingUp && nd < 2.5 && Math.random() < dt*4))) b.vy = 4.5; }
   else b.vy -= 9.8*dt;
-  const v = b.speed*(isIt ? 1.1 : 1);
+  const v = b.speed*(b.it ? 1.35 : 1);
   b.grounded = moveBody(b.pos, V(dir.x*v*dt, b.vy*dt, dir.z*v*dt));
-  b.stride += dt*v*3*dir.length();
-  const yawQ = Q().setFromAxisAngle(UP, b.yaw), swing = Math.sin(b.stride)*Math.min(1,dir.length()), flap = Math.sin(game.time*12)*0.3;
+  b.stride += dt*(climbing ? 9 : v*3*dir.length());
+  const yawQ = Q().setFromAxisAngle(UP, b.yaw), swing = Math.sin(b.stride)*(climbing ? 1 : Math.min(1,dir.length())), flap = Math.sin(game.time*12)*0.3;
   const hands = [1,-1].map(s => {
-    const p = b.grounded ? V(s*0.45, -0.7+Math.max(0,s*swing)*0.3, 0.15+s*swing*0.35) : V(s*0.8, -0.3+flap, 0);
+    const p = climbing ? V(s*0.35, 0.15+s*swing*0.35, 0.35)
+      : b.grounded ? V(s*0.45, -0.7+Math.max(0,s*swing)*0.3, 0.15+s*swing*0.35) : V(s*0.8, -0.3+flap, 0);
     return { p:p.applyQuaternion(yawQ).add(b.pos), q:yawQ, grip:0, trigger:0 };
   });
   b.bat.pose({ head:b.pos, headQ:yawQ, yaw:b.yaw, hands });
 }
-function travel(x) { me.pos.set(x,0.86,-3); me.vel.set(0,0,0); me.started = false; me.history = []; me.hands.forEach(h => { h.last = null; h.touching = false; }); }
+function dress() { me.bat.wear(shop.on, true); me.twin.wear(shop.on, false); }
+const wingText = () => flight.empty ? `Wings recharging ${Math.ceil((10-flight.energy)/0.4)}s` : `Wings ${Math.ceil(flight.energy)}s`;
+dress(); shopText();
+function travel(x) { me.pos.set(x,0.86,-3); me.vel.set(0,0,0); me.started = false; me.history = []; me.hands.forEach(h => { h.last = null; h.touching = false; h.gripped = false; }); }
 function startTag() {
-  game.mode = 'tag'; travel(0);
+  game.mode = 'tag'; travel(0); clearInfection();
   [[0,11],[-10,4],[10,4],[8,-10]].forEach(([x,z],i) => bots[i].pos.set(x,0.86,z));
-  setIt(bots[0]); bots[0].frozen = game.time + 8; game.times = 0; game.asIt = 0; sfx.start();
+  const first = bots[Math.random()*bots.length|0]; infect(first); first.frozen = game.time + 8; sfx.start();
 }
 function toLobby() {
-  game.mode = 'lobby'; travel(LX); game.it = null;
-  bots.forEach(b => b.bat.setIt(false)); me.bat.setIt(false); me.twin.setIt(false); sfx.start();
+  shopText(); game.mode = 'lobby'; travel(LX); clearInfection(); sfx.start();
 }
 const hitting = button => me.hands.some(h => h.last && h.last.distanceTo(button.pos) < 0.32);
 function updateTag(dt) {
-  if (game.time <= game.safe) return;
-  if (!game.it) {
-    game.asIt += dt;
-    if (game.time > game.frozen) {
-      const hit = bots.find(b => me.hands.some(h => h.last && (h.last.distanceTo(b.pos) < 0.4 || h.last.distanceTo(b.pos.clone().add(V(0,-0.35,0))) < 0.45)));
-      if (hit) setIt(hit);
-    }
-  } else if (game.time > game.it.frozen) {
-    if (game.it.pos.distanceTo(me.pos) < 0.75) setIt(null);
-    else { const o = bots.find(b => b !== game.it && b.pos.distanceTo(game.it.pos) < 0.75); if (o) setIt(o); }
+  if (game.over) { if (game.time - game.over > 5) toLobby(); return; }
+  if (game.meIt && game.time > game.frozen) {
+    for (const b of bots) if (!b.it && me.hands.some(h => h.last && (h.last.distanceTo(b.pos) < 0.4 || h.last.distanceTo(b.pos.clone().add(V(0,-0.35,0))) < 0.45))) { infect(b); earn(50); }
+  }
+  for (const b of bots) {
+    if (!b.it || game.time < b.frozen) continue;
+    if (!game.meIt && b.pos.distanceTo(me.pos) < 0.75) infect(null);
+    else { const o = bots.find(o => !o.it && o.pos.distanceTo(b.pos) < 0.75); if (o) infect(o); }
   }
 }
 const hud = label(0.8,0.2,768); scene.add(hud); hud.material.depthTest = false; hud.renderOrder = 10;
@@ -412,15 +535,22 @@ function step(dt, input) {
   game.time += dt;
   updatePlayer(dt, input);
   const inTag = game.mode === 'tag';
-  me.twin.root.visible = !inTag; bots.forEach(b => b.bat.root.visible = inTag); hud.visible = inTag;
+  me.twin.root.visible = !inTag && Math.abs(me.pos.x - LX) < 2 && me.pos.z > MIRROR && me.pos.z < 0; bots.forEach(b => b.bat.root.visible = inTag); hud.visible = true;
   updateFlyers(game.time);
   hud.position.copy(V(0,0.28,-1.2).applyQuaternion(input.head.q).add(me.pos)); hud.quaternion.copy(input.head.q);
-  if (!inTag) { if (hitting(playButton)) startTag(); return; }
-  if (hitting(lobbyButton) && game.time > game.safe + 2) { toLobby(); return; }
+  if (!inTag) {
+    hud.write(`Coins ${shop.coins}\n${wingText()}`, '#ffffff');
+    updateShop();
+    if (hitting(playButton)) startTag();
+    return;
+  }
+  if (!game.meIt && !game.over) { shop.timer += dt; if (shop.timer >= 2) { shop.timer = 0; earn(1); } }
+  if (hitting(lobbyButton)) { toLobby(); return; }
   bots.forEach(b => updateBot(b, dt));
   updateTag(dt);
-  const status = !game.it ? 'YOU ARE IT! Tag a bat!' : game.time < game.it.frozen ? 'RUN! Red bat is counting...' : 'RUN from the red bat!';
-  hud.write(`${status}\nTagged ${game.times}   Time as it ${Math.floor(game.asIt)}s`, game.it ? '#ffffff' : '#ff6655');
+  const left = bots.filter(b => !b.it).length + (game.meIt ? 0 : 1);
+  const status = game.over ? 'EVERYONE GOT TAGGED! Going back...' : game.meIt ? 'YOU ARE INFECTED! Tag the others!' : bots.some(b => b.it && game.time < b.frozen) && left === 4 ? 'RUN! Red bat is counting...' : 'RUN from the red bats!';
+  hud.write(`${status}\n${left} left   ${wingText()}   Coins ${shop.coins}`, game.meIt ? '#ff6655' : '#ffffff');
 }
 
 /* ---------- headset and controllers ---------- */
@@ -479,7 +609,7 @@ function readXR(frame) {
     const h = last.hands[i];
     const grip = frame.getPose(src.gripSpace, space); if (grip) h.p.copy(grip.transform.position);
     const aim = frame.getPose(src.targetRaySpace, space); if (aim) h.q.copy(aim.transform.orientation);
-    if (src.gamepad) { h.trigger = src.gamepad.buttons[0]?.value || 0; h.grip = src.gamepad.buttons[1]?.value || 0; pads.push(src.gamepad); }
+    if (src.gamepad) { h.trigger = src.gamepad.buttons[0]?.value || 0; h.grip = src.gamepad.buttons[1]?.value || 0; h.fly = !!src.gamepad.buttons[5]?.pressed; h.thumb = (h.thumb || 0)*0.5 + (src.gamepad.buttons[4]?.pressed ? 0.5 : 0); pads.push(src.gamepad); }
   }
   return true;
 }
@@ -510,6 +640,8 @@ button.onclick = async () => {
   me.bat.root.visible = true; toLobby();
   session.addEventListener('end', () => rig.position.set(0,0,0));
 };
+
+
 
 
 </script></body></html>
