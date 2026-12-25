@@ -24,11 +24,19 @@ scene.background = new THREE.Color(0x0d0817);
 scene.fog = new THREE.Fog(0x0d0817, 12, 42);
 const camera = new THREE.PerspectiveCamera(75, innerWidth/innerHeight, 0.05, 100);
 const rig = new THREE.Group(); rig.add(camera); scene.add(rig);
-scene.add(new THREE.HemisphereLight(0xcbb8ff, 0x30203f, 2.2));
+scene.add(new THREE.HemisphereLight(0xe0d4ff, 0x4a3560, 3.2));
 const sun = new THREE.DirectionalLight(0xffffff, 1); sun.position.set(3,8,2); scene.add(sun);
 addEventListener('resize', () => { if (renderer.xr.isPresenting) return; camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 
 const lambert = c => new THREE.MeshLambertMaterial({color:c, side:THREE.DoubleSide});
+function rockTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+  g.fillStyle = '#c9c4d4'; g.fillRect(0,0,128,128);
+  for (let i=0;i<700;i++) { const v = 130+Math.random()*125|0; g.fillStyle = `rgba(${v},${v-8},${v+12},0.55)`;
+    g.beginPath(); g.ellipse(Math.random()*128, Math.random()*128, 1+Math.random()*7, 1+Math.random()*4, Math.random()*3, 0, 7); g.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const rockMap = rockTexture();
 const glow = c => new THREE.MeshBasicMaterial({color:c});
 const M = { body:lambert(0x5522a0), fur:lambert(0x4a3d66), inner:lambert(0x6a5a85), wing:lambert(0x3a2a5c),
   black:glow(0x0b0810), white:glow(0xffffff), moon:glow(0x8b3dff), it:lambert(0xe0432f) };
@@ -147,7 +155,11 @@ class Bat {
 /* ---------- cave ---------- */
 const solids = [];
 function block(x,y,z, w,h,d, color) {
-  add(scene, boxG, lambert(color), x,y,z, w,h,d);
+  const g = new THREE.BoxGeometry(w,h,d), uv = g.attributes.uv, nr = g.attributes.normal;
+  for (let i=0;i<uv.count;i++) { const u = Math.abs(nr.getX(i))>0.5 ? d : w, v = Math.abs(nr.getY(i))>0.5 ? d : h; uv.setXY(i, uv.getX(i)*u/2, uv.getY(i)*v/2); }
+  rockMap.wrapS = rockMap.wrapT = THREE.RepeatWrapping;
+  const c = new THREE.Color(color).multiplyScalar(1.6);
+  add(scene, g, new THREE.MeshLambertMaterial({color:c, map:rockMap}), x,y,z);
   solids.push(new THREE.Box3(V(x-w/2,y-h/2,z-d/2), V(x+w/2,y+h/2,z+d/2)));
 }
 block(0,-0.5,0, 32,1,32, 0x2a2435);
@@ -164,12 +176,62 @@ for (let i=0;i<36;i++) {
   const c = cone(g, M.moon, 0.18+(i%2)*0.1, 0.8+(i%3)*0.3, -13+Math.floor(i/4)*3.3, 0.2+(i%3)*1.4, 14.3);
   c.rotation.set(-0.35, 0, ((i%5)-2)*0.25);
 }
-const MIRROR = -6;
-for (const x of [-1.6,1.6]) block(x,1.25,MIRROR, 0.15,2.5,0.15, 0x8c6bc9);
-block(0,2.55,MIRROR, 3.35,0.15,0.15, 0x8c6bc9);
-solids.push(new THREE.Box3(V(-1.6,0,MIRROR-0.03), V(1.6,2.5,MIRROR+0.03)));  // unseen pane
-const mirrorSign = label(1.4,0.35); mirrorSign.write('MIRROR'); mirrorSign.position.set(0,2.9,MIRROR); scene.add(mirrorSign);
+const MIRROR = -6, LX = 60;
 const title = label(10,2); title.write('BAT TAG','#b46bff'); title.position.set(0,6,14); title.rotation.y = Math.PI; scene.add(title);
+
+/* lobby */
+block(LX,-0.5,0, 20,1,20, 0x2f2842);
+block(LX,3.5,10.5, 22,8,1, 0x241d33); block(LX,3.5,-10.5, 22,8,1, 0x241d33);
+block(LX+10.5,3.5,0, 1,8,20, 0x241d33); block(LX-10.5,3.5,0, 1,8,20, 0x241d33);
+for (const x of [-1.6,1.6]) block(LX+x,1.25,MIRROR, 0.15,2.5,0.15, 0x8c6bc9);
+block(LX,2.55,MIRROR, 3.35,0.15,0.15, 0x8c6bc9);
+solids.push(new THREE.Box3(V(LX-1.6,0,MIRROR-0.03), V(LX+1.6,2.5,MIRROR+0.03)));  // unseen pane
+const mirrorSign = label(1.4,0.35); mirrorSign.write('MIRROR'); mirrorSign.position.set(LX,2.9,MIRROR); scene.add(mirrorSign);
+const big = label(9,1.8); big.write('BAT HORROR','#c58bff'); big.position.set(LX,5.2,-9.9); scene.add(big);
+for (const [x,z] of [[-5,-4],[5,-4],[-6,5],[6,5]]) block(LX+x,1,z, 1.2,2,1.2, 0x453a5e);
+block(LX-8,0.3,-1, 2,0.6,4, 0x4a3f5e); block(LX+8,0.3,-1, 2,0.6,4, 0x4a3f5e);
+// big buttons you hit with your hand
+function makeButton(x,y,z, text, color) {
+  const orb = add(scene, sphereG, glow(color), x,y,z, 0.4,0.4,0.4);
+  const t = label(1.3,0.35); t.write(text); t.position.set(x,y+0.45,z); scene.add(t);
+  return { orb, sign:t, pos:V(x,y,z) };
+}
+const playButton = makeButton(LX+1.6,0.55,-4.2, 'HIT TO PLAY', 0x3dff8b);
+const lobbyButton = makeButton(2.5,0.55,-4, 'LOBBY', 0xffc83d);
+
+// cave decoration: hanging rock, floor spikes and glowing crystal clusters
+const spike = lambert(0x4d4266);
+const rnd = (i,n) => ((Math.sin(i*91.7+n*13.3)*4375.85)%1+1)%1;
+for (const [cx,half,count] of [[0,15,90],[LX,9.5,45]]) {
+  for (let i=0;i<count;i++) {
+    const x = cx+(rnd(i,1)*2-1)*half, z = (rnd(i,2)*2-1)*half;
+    cone(scene, spike, 0.3+rnd(i,3)*0.5, 1+rnd(i,4)*2.5, x, 9, z).rotation.z = Math.PI;
+  }
+  for (let i=0;i<24;i++) {
+    const side = i%4, along = (rnd(i,5)*2-1)*(half-1), edge = half-0.2;
+    const x = cx+(side<2 ? along : side===2 ? edge : -edge), z = side===0 ? edge : side===1 ? -edge : along;
+    cone(scene, spike, 0.45, 0.6+rnd(i,6)*1.2, x, 0, z);
+    const mat = glow(i%3 ? 0x9b4bff : 0xd46bff);
+    for (let k=-1;k<=1;k++) cone(scene, mat, 0.11, 0.7-Math.abs(k)*0.25, x+(side<2?k*0.2:0), 0.6, z+(side<2?0:k*0.2)).rotation.z = k*0.4;
+  }
+}
+for (const [x,y,z,c] of [[LX,3,-5,0x9b4bff],[LX,3,6,0xff5bd0],[-8,3,6,0x9b4bff],[8,3,-6,0x5b7bff]]) {
+  const l = new THREE.PointLight(c, 18, 16); l.position.set(x,y,z); scene.add(l);
+}
+// little bats flying around the lobby
+const flyers = Array.from({length:7}, (_,i) => {
+  const g = new THREE.Group(); scene.add(g);
+  add(g, sphereG, M.body, 0,0,0, 0.18,0.16,0.22);
+  const wings = [-1,1].map(s => { const w = new THREE.Group(); g.add(w); cone(w, M.wing, 0.14, 0.45, 0,0,0, 0.1).rotation.z = -s*Math.PI/2; return w; });
+  return { g, wings, i };
+});
+function updateFlyers(t) {
+  for (const f of flyers) {
+    const a = t*(0.3+f.i*0.04)+f.i, r = 3+f.i*0.8;
+    f.g.position.set(LX+Math.cos(a)*r, 3.4+Math.sin(a*2+f.i)*0.8, Math.sin(a)*r); f.g.rotation.y = -a;
+    f.wings.forEach((w,k) => w.rotation.z = (k?1:-1)*Math.sin(t*14+f.i)*0.7);
+  }
+}
 
 /* ---------- collision ---------- */
 // pushes a sphere out of the cave; returns the surface direction if it touched
@@ -205,7 +267,7 @@ function moveBody(pos, delta) {
 }
 
 /* ---------- you ---------- */
-const me = { pos:V(0,0.86,-3), vel:V(), offset:V(), yaw:0, history:[],
+const me = { pos:V(LX,0.86,-3), vel:V(), offset:V(), yaw:0, history:[],
   hands:[0,1].map(() => ({last:null, normal:V(0,1,0), touching:false})), bat:new Bat(true,'3'), twin:new Bat(false,'3') };
 const ARM = 1.3, HAND_R = 0.07;
 
@@ -220,17 +282,25 @@ function updatePlayer(dt, input) {
   input.hands.forEach((h,i) => {
     const s = me.hands[i], t = target(h);
     if (!s.last) s.last = t.clone();
-    // a planted hand stays put until you lift it off the surface
-    if (s.touching && t.clone().sub(s.last).dot(s.normal) < 0.04) { push.add(s.last).sub(t); count++; return; }
+    // planted on a floor (or a wall while squeezing GRIP): stays until you lift it even slightly
+    const holds = n => n.y > 0.6 || h.grip > 0.5;
+    if (s.touching && holds(s.normal) && t.clone().sub(s.last).dot(s.normal) < 0.015) { push.add(s.last).sub(t); count++; return; }
     const d = t.clone().sub(s.last), steps = Math.max(1, Math.ceil(d.length()/0.05));
-    d.divideScalar(steps); s.touching = false;
+    d.divideScalar(steps);
+    const was = s.touching; s.touching = false;
     const p = s.last.clone();
+    let contact = null;
     for (let k=0;k<steps;k++) {
       p.add(d); const n = resolve(p, HAND_R);
-      if (n) { s.touching = true; s.normal.copy(n); break; }
+      if (n) { contact = n; if (holds(n)) break; }   // other surfaces: the hand slides
     }
     s.last.copy(p);
-    if (s.touching) { push.add(p).sub(t); count++; }
+    if (contact) {
+      s.touching = true; s.normal.copy(contact);
+      const off = p.clone().sub(t);
+      if (!holds(contact)) off.copy(contact).multiplyScalar(Math.max(0, off.dot(contact)));  // push off only, no sticking
+      if (off.lengthSq() > 1e-6) { push.add(off); count++; if (!was) sfx.tap(); }
+    }
   });
   if (count) {
     const before = me.pos.clone();
@@ -241,7 +311,7 @@ function updatePlayer(dt, input) {
   } else {
     if (me.history.length) {
       const fling = me.history.reduce((a,v)=>a.add(v), V()).divideScalar(me.history.length);
-      if (fling.length() > 1) me.vel.copy(fling.multiplyScalar(1.15).clampLength(0,7));
+      if (fling.length() > 1) { me.vel.copy(fling.multiplyScalar(1.15).clampLength(0,7)); if (fling.length() > 2.5) sfx.whoosh(); }
       me.history = [];
     }
     const before = me.pos.clone();
@@ -249,7 +319,7 @@ function updatePlayer(dt, input) {
     me.vel.copy(me.pos).sub(before).divideScalar(dt);
     if (grounded) me.vel.set(me.vel.x*0.85, 0, me.vel.z*0.85);
   }
-  input.hands.forEach((h,i) => { const s = me.hands[i], t = target(h); if (s.last.distanceTo(t) > 0.8) { s.last.copy(t); s.touching = false; } });
+  input.hands.forEach((h,i) => { const s = me.hands[i], t = target(h); if (s.last.distanceTo(t) > 0.45) { s.last.copy(t); s.touching = false; } });
 
   // body turns to follow where you look (the bat model faces +z, the camera looks -z)
   const f = V(0,0,-1).applyQuaternion(input.head.q), yaw = Math.atan2(f.x, f.z);
@@ -268,7 +338,7 @@ function updatePlayer(dt, input) {
 /* ---------- other bats and the rules of tag ---------- */
 const bots = [[0,11,'1',2.4],[-10,4,'2',2.2],[10,4,'4',2.6],[8,-10,'5',2.0]].map(([x,z,n,speed]) =>
   ({ pos:V(x,0.86,z), speed, vy:0, yaw:0, stride:0, wander:Math.random()*6, grounded:true, frozen:0, bat:new Bat(false,n) }));
-const game = { it:null, time:0, safe:0, frozen:0, times:0, asIt:0 };
+const game = { mode:'lobby', it:null, time:0, safe:0, frozen:0, times:0, asIt:0 };
 let onTag = () => {};
 function setIt(who) {
   game.it = who;
@@ -313,6 +383,17 @@ function updateBot(b, dt) {
   });
   b.bat.pose({ head:b.pos, headQ:yawQ, yaw:b.yaw, hands });
 }
+function travel(x) { me.pos.set(x,0.86,-3); me.vel.set(0,0,0); me.started = false; me.history = []; me.hands.forEach(h => { h.last = null; h.touching = false; }); }
+function startTag() {
+  game.mode = 'tag'; travel(0);
+  [[0,11],[-10,4],[10,4],[8,-10]].forEach(([x,z],i) => bots[i].pos.set(x,0.86,z));
+  setIt(bots[0]); bots[0].frozen = game.time + 8; game.times = 0; game.asIt = 0; sfx.start();
+}
+function toLobby() {
+  game.mode = 'lobby'; travel(LX); game.it = null;
+  bots.forEach(b => b.bat.setIt(false)); me.bat.setIt(false); me.twin.setIt(false); sfx.start();
+}
+const hitting = button => me.hands.some(h => h.last && h.last.distanceTo(button.pos) < 0.32);
 function updateTag(dt) {
   if (game.time <= game.safe) return;
   if (!game.it) {
@@ -330,25 +411,62 @@ const hud = label(0.8,0.2,768); scene.add(hud); hud.material.depthTest = false; 
 function step(dt, input) {
   game.time += dt;
   updatePlayer(dt, input);
+  const inTag = game.mode === 'tag';
+  me.twin.root.visible = !inTag; bots.forEach(b => b.bat.root.visible = inTag); hud.visible = inTag;
+  updateFlyers(game.time);
+  hud.position.copy(V(0,0.28,-1.2).applyQuaternion(input.head.q).add(me.pos)); hud.quaternion.copy(input.head.q);
+  if (!inTag) { if (hitting(playButton)) startTag(); return; }
+  if (hitting(lobbyButton) && game.time > game.safe + 2) { toLobby(); return; }
   bots.forEach(b => updateBot(b, dt));
   updateTag(dt);
   const status = !game.it ? 'YOU ARE IT! Tag a bat!' : game.time < game.it.frozen ? 'RUN! Red bat is counting...' : 'RUN from the red bat!';
   hud.write(`${status}\nTagged ${game.times}   Time as it ${Math.floor(game.asIt)}s`, game.it ? '#ffffff' : '#ff6655');
-  hud.position.copy(V(0,0.28,-1.2).applyQuaternion(input.head.q).add(me.pos)); hud.quaternion.copy(input.head.q);
 }
-setIt(bots[0]); bots[0].frozen = 8;
 
 /* ---------- headset and controllers ---------- */
-let audio = null;
-function beep(freq) {
+let audio = null, noise = null;
+function tone(freq, length, volume=0.3, type='sine', delay=0, slide=1) {
   if (!audio) return;
-  const o = audio.createOscillator(), g = audio.createGain();
-  o.frequency.value = freq; g.gain.setValueAtTime(0.2, audio.currentTime); g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime+0.3);
-  o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime+0.3);
+  const t = audio.currentTime+delay, o = audio.createOscillator(), g = audio.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq*slide, t+length);
+  g.gain.setValueAtTime(volume, t); g.gain.exponentialRampToValueAtTime(0.001, t+length);
+  o.connect(g).connect(audio.destination); o.start(t); o.stop(t+length);
+}
+function hiss(length, freq, volume) {
+  if (!audio) return;
+  const src = audio.createBufferSource(), f = audio.createBiquadFilter(), g = audio.createGain(), t = audio.currentTime;
+  src.buffer = noise; f.type = 'lowpass'; f.frequency.value = freq;
+  g.gain.setValueAtTime(volume, t); g.gain.exponentialRampToValueAtTime(0.001, t+length);
+  src.connect(f).connect(g).connect(audio.destination); src.start(t); src.stop(t+length);
+}
+const sfx = {
+  tap: () => { hiss(0.09, 900, 0.7); tone(110, 0.08, 0.25); },
+  whoosh: () => hiss(0.35, 600, 0.35),
+  start: () => [262,330,392,523].forEach((f,i) => tone(f, 0.2, 0.25, 'triangle', i*0.1)),
+  it: () => tone(330, 0.6, 0.3, 'sawtooth', 0, 0.4),
+  escaped: () => { tone(520, 0.15, 0.3, 'square'); tone(780, 0.25, 0.3, 'square', 0.12); },
+};
+function startAudio() {
+  if (audio) { audio.resume(); return; }
+  audio = new AudioContext(); audio.resume();
+  noise = audio.createBuffer(1, audio.sampleRate*2, audio.sampleRate);
+  const data = noise.getChannelData(0); for (let i=0;i<data.length;i++) data[i] = Math.random()*2-1;
+  // cave wind, a low drone and a spooky little tune
+  const wind = audio.createBufferSource(), f = audio.createBiquadFilter(), g = audio.createGain();
+  wind.buffer = noise; wind.loop = true; f.type = 'lowpass'; f.frequency.value = 250; g.gain.value = 0.12;
+  wind.connect(f).connect(g).connect(audio.destination); wind.start();
+  for (const hz of [55, 82.5]) { const o = audio.createOscillator(), v = audio.createGain(); o.frequency.value = hz; v.gain.value = 0.06; o.connect(v).connect(audio.destination); o.start(); }
+  const tune = [220,262,330,311,220,208,262,196]; let n = 0;
+  setInterval(() => {
+    const note = tune[n++ % tune.length];
+    tone(note, 0.9, 0.09, 'triangle');
+    if (game.mode === 'tag') { tone(note/2, 0.15, 0.14, 'square'); tone(note/2, 0.15, 0.14, 'square', 0.3); }
+    if (Math.random() < 0.25) tone(2200+Math.random()*900, 0.08, 0.08, 'sine', 0.2, 1.5);   // bat squeak
+  }, 600);
 }
 const last = { head:{p:V(0,1.4,0), q:Q()}, hands:[-0.3,0.3].map(x => ({p:V(x,0.9,-0.3), q:Q(), grip:0, trigger:0})) };
 let pads = [];
-onTag = who => { beep(who ? 660 : 220); pads.forEach(p => p.hapticActuators?.[0]?.pulse(0.8, 250)); };
+onTag = who => { who ? sfx.escaped() : sfx.it(); pads.forEach(p => p.hapticActuators?.[0]?.pulse(0.8, 250)); };
 const copy = (to, t) => { to.p.copy(t.position); to.q.copy(t.orientation); };
 function readXR(frame) {
   const space = renderer.xr.getReferenceSpace(), viewer = frame.getViewerPose(space);
@@ -370,10 +488,10 @@ renderer.setAnimationLoop((t, frame) => {
   const dt = Math.min(Math.max(clock.getDelta(), 0.001), 0.033);
   if (renderer.xr.isPresenting && frame) {
     if (readXR(frame)) { step(dt, last); rig.position.copy(me.offset); }
-  } else { // flat preview: watch the bats from above
-    game.time += dt; bots.forEach(b => updateBot(b, dt));
+  } else { // flat preview
+    game.time += dt; bots.forEach(b => updateBot(b, dt)); updateFlyers(game.time);
     me.bat.root.visible = false;
-    camera.position.set(Math.sin(t/9000)*12, 9, Math.cos(t/9000)*12); camera.lookAt(0,0,0);
+    camera.position.set(Math.sin(t/9000)*12, 7, Math.cos(t/9000)*12); camera.lookAt(0,1,0);
     hud.visible = false;
   }
   renderer.render(scene, camera);
@@ -385,13 +503,13 @@ button.textContent = vr ? 'ENTER VR' : 'VR not available here';
 button.disabled = !vr;
 if (!vr) note.textContent = 'Open this page in the browser on your Quest to play.';
 button.onclick = async () => {
-  audio = new AudioContext();
+  startAudio();
   renderer.xr.setReferenceSpaceType('local-floor');
   const session = await navigator.xr.requestSession('immersive-vr', {requiredFeatures:['local-floor']});
   await renderer.xr.setSession(session);
-  me.bat.root.visible = true; hud.visible = true; me.started = false; me.hands.forEach(h => { h.last = null; h.touching = false; });
-  setIt(bots[0]); bots[0].frozen = game.time + 8; game.times = 0; game.asIt = 0;
+  me.bat.root.visible = true; toLobby();
   session.addEventListener('end', () => rig.position.set(0,0,0));
 };
+
 
 </script></body></html>
