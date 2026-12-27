@@ -321,7 +321,7 @@ for (const x of [-1.6,1.6]) block(LX+x,1.25,MIRROR, 0.15,2.5,0.15, 0x8c6bc9);
 block(LX,2.55,MIRROR, 3.35,0.15,0.15, 0x8c6bc9);
 solids.push(new THREE.Box3(V(LX-1.6,0,MIRROR-0.03), V(LX+1.6,2.5,MIRROR+0.03)));  // unseen pane
 const mirrorSign = label(1.4,0.35); mirrorSign.write('MIRROR'); mirrorSign.position.set(LX,2.9,MIRROR); scene.add(mirrorSign);
-const big = label(9,1.8); big.write('BAT HORROR  v49','#c58bff'); big.position.set(LX,5.2,-9.9); scene.add(big);
+const big = label(9,1.8); big.write('BAT HORROR  v50','#c58bff'); big.position.set(LX,5.2,-9.9); scene.add(big);
 for (const [x,z] of [[-5,-4],[5,-4],[-6,5],[5,8]]) block(LX+x,1,z, 1.2,2,1.2, 0x453a5e);
 block(LX-8,0.3,-1, 2,0.6,4, 0x4a3f5e); block(LX+8,0.3,-1, 2,0.6,4, 0x4a3f5e);
 // big buttons you hit with your hand
@@ -1284,7 +1284,7 @@ function showHunt(on) {
   if (hunt.boss) hunt.boss.bat.root.visible = on && hunt.role === 'survivor';
 }
 function startHunt(role) {
-  makeCrew(); game.mode = 'monster'; clearInfection();
+  makeCrew(); clearGoo(); game.mode = 'monster'; clearInfection();
   Object.assign(hunt, { role, t:0, beast:false, over:0, result:'', carry:[null,null], handWas:[null,null], gripWas:[false,false], roarAt:0, pause:0, changed:0, turned:false, xWas:false });
   me.bat.monster(false); me.twin.monster(false);
   hunt.crew.forEach(c => { settle(c); c.hitAt = 0; randomLook(c.bat); });
@@ -1340,7 +1340,7 @@ function yell() {
   if (lesson.clips.help) play(lesson.clips.help);
   else audio.decodeAudioData(Uint8Array.from(atob(VOICE.help[1]), c => c.charCodeAt(0)).buffer).then(b => play(lesson.clips.help = b));
 }
-function catchCrew(c) { if (c.gone || c.out) return; captureFx(c.pos); c.out = game.time; c.until = game.time + 7; c.hits = 3; c.held = false; c.thrown = 0; c.vy = 0;
+function catchCrew(c) { if (c.gone || c.out) return; if (!gooPull.popping) captureFx(c.pos); c.out = game.time; c.until = game.time + 7; c.hits = 3; c.held = false; c.thrown = 0; c.vy = 0;
   if (!c.stars) { c.stars = new THREE.Group(); scene.add(c.stars); for (let k=0;k<3;k++) add(c.stars, new THREE.OctahedronGeometry(1), glow(0xffe34d), Math.sin(k*2.1)*0.24,0,Math.cos(k*2.1)*0.24, 0.05,0.05,0.05); }
  tone(700, 0.3, 0.3, 'triangle', 0, 2); hiss(0.3, 1500, 0.4); }
 function endHunt(monsterWins, message) {
@@ -1389,28 +1389,19 @@ function updateMonster(dt, input) {
     const hand = me.hands[i].last; if (!hand) return;
     const rel = hand.clone().sub(me.pos), speed = hunt.handWas[i] ? rel.clone().sub(hunt.handWas[i]).divideScalar(dt) : V(); hunt.handWas[i] = rel;
     let c = hunt.carry[i];
-    // a fast swipe with open claws knocks them out (let go of GRIP to scratch)
-    if (speed.length() > 3.2 && h.grip < 0.4) {
-      const hit = hunt.crew.find(o => !o.gone && !o.out && o !== c && (o.pos.distanceTo(hand) < 0.38 || o.pos.clone().add(V(0,-0.4,0)).distanceTo(hand) < 0.38));
-      if (hit && game.time - (hit.hitAt || 0) > 0.45) {
-        hit.hitAt = game.time; hit.hits = (hit.hits || 0) + 1; slash(hand, speed, input.head.q); hiss(0.18, 3500, 0.8); tone(1800, 0.16, 0.25, 'sawtooth', 0, 0.25);
-        if (hit.hits >= 3) { hunt.carry = hunt.carry.map(o => o === hit ? null : o); catchCrew(hit); }
-        else { hit.frozen = game.time + 0.5; tone(700, 0.2, 0.3, 'triangle', 0, 1.6); }
-      }
-    }
     const grip = h.grip > 0.6;
-    if (grip && !c && !hunt.gripWas[i]) {
+    if (grip && !c && !hunt.gripWas[i] && !grabArm(i,hand) && !pickArm(i,hand)) {
       c = hunt.crew.find(o => !o.gone && !o.held && o.pos.clone().add(V(0,-0.3,0)).distanceTo(hand) < 0.75);
       if (c) { c.held = true; c.heldAt = c.yellAt = game.time; c.thrown = 0; hunt.carry[i] = c; sfx.tap(); }
     } else if (h.grip < 0.4 && c) { hunt.carry[i] = null; c.held = false; c.thrown = game.time; c.fly = speed.clampLength(0,8).add(V(0,1,0)); sfx.whoosh(); }
     hunt.gripWas[i] = grip;
-    if (hunt.carry[i]) hunt.carry[i].pos.copy(hand).add(V(0,0.1,0));
+    if (hunt.carry[i]) bellyHold(hunt.carry[i],hand);
     if (h.trigger > 0.8 && game.time > hunt.roarAt) { hunt.roarAt = game.time + 15; tone(70, 1, 0.6, 'sawtooth', 0, 1.8); hiss(0.9, 500, 0.8); hunt.crew.forEach(o => { if (o.pos.distanceTo(me.pos) < 9) o.frozen = game.time + 2.5; }); }
   });
 
   for (const c of hunt.crew) {
     if (c.gone) continue;
-    if (c.stars) c.stars.visible = !!c.out;
+    if (c.stars) c.stars.visible = !!c.out && c.armOff == null;
     if (c.out) {   // knocked out: floppy for a while, and you can still pick them up and throw them
       if (c.held) c.until = game.time + 5;
       if (game.time > c.until) { c.gone = true; c.bat.root.visible = c.tag.visible = c.stars.visible = false; settle(c); tone(1200, 0.25, 0.15, 'sine', 0, 1.6); continue; }
@@ -1423,9 +1414,9 @@ function updateMonster(dt, input) {
       const to = me.pos.clone().sub(c.pos), flatDist = Math.hypot(to.x, to.z);
       c.yaw = Math.atan2(to.x, to.z);   // turn to face the monster
       const flat = Q().setFromAxisAngle(UP, c.yaw), q = flat.clone().multiply(Q().setFromAxisAngle(V(1,0,0), Math.max(-0.5, Math.min(0.5, -Math.atan2(to.y, flatDist)))));
-      const shake = Math.sin(game.time*22)*0.07, peek = c.held && (game.time - c.heldAt) % 2.6 > 1.2;
-      c.bat.pose({ head:c.pos, headQ:q, yaw:c.yaw, look:me.pos, shut:peek ? 0 : 1, wink:c.hits > 0, cry:true, mouth:0.55 + Math.abs(Math.sin(game.time*9))*0.45,
-        hands:[1,-1].map(d => ({ p:d > 0 && c.hits > 1 ? dangle(c) : V(d*(0.4+shake),0.48,0.08).applyQuaternion(flat).add(c.pos), q:flat, grip:0, trigger:0 })) });
+      const tug = gooPull.on?.b === c ? gooPull.on.off : null, shake = Math.sin(game.time*(tug ? 34 : 22))*0.07, peek = c.held && (game.time - c.heldAt) % 2.6 > 1.2;
+      c.bat.pose({ head:c.pos, headQ:q, yaw:c.yaw, look:me.pos, shut:peek && !tug ? 0 : 1, wink:c.hits > 0, cry:true, mouth:tug ? 1 : 0.55 + Math.abs(Math.sin(game.time*9))*0.45,
+        hands:[1,-1].map(d => ({ p:d > 0 && c.hits > 1 ? dangle(c) : (c.held ? V(d*0.66,-0.12+d*shake,0.1) : V(d*(0.4+shake),0.48,0.08)).applyQuaternion(flat).add(c.pos), q:flat, grip:0, trigger:0 })) });
       if (c.held && game.time >= c.yellAt) { c.yellAt = game.time + 3; yell(); [0.9,1.4,1.9].forEach(d => tone(640, 0.3, 0.12, 'triangle', d+0.9, 0.6)); }
       if (c.thrown) {   // let go: they drop, get up and run again
         c.fly.y -= 9.8*dt; const landed = moveBody(c.pos, c.fly.clone().multiplyScalar(dt));
@@ -1462,6 +1453,7 @@ function updateMonster(dt, input) {
     me.twin.grow(k, V(me.pos.x, me.pos.y, 2*MIRROR - me.pos.z));
   }
 
+  gooTick(dt, input);
   const alive = hunt.crew.filter(c => !c.gone && !c.out).length;
   if (!hunt.over) {
     if (alive === 0 && (monsterRole || hunt.t > ROUND)) endHunt(true, 'Everyone was caught!');
@@ -1470,7 +1462,7 @@ function updateMonster(dt, input) {
   const left = Math.max(0, ROUND - hunt.t), time = `${Math.floor(left/60)}:${String(Math.floor(left%60)).padStart(2,'0')}`;
   clock3d.write(time, left < 30 ? '#ff5a6e' : '#ffffff'); clock3d.lookAt(me.pos.x, clock3d.position.y, me.pos.z);
   const status = hunt.over ? hunt.result : monsterRole
-    ? (hunt.beast ? `GRIP to grab, SWIPE claws 3 times\n${game.time > hunt.roarAt ? 'TRIGGER to roar' : 'Roar in ' + Math.ceil(hunt.roarAt-game.time) + 's'}   X: disguise` : hunt.turned ? 'Disguised!\nPress X to be the monster' : `Act innocent... press X to transform\nAuto in ${Math.ceil(DISGUISE-hunt.t)}s`)
+    ? (hunt.beast ? `GRIP a tummy, then GRIP an arm and PULL\n${game.time > hunt.roarAt ? 'TRIGGER to roar' : 'Roar in ' + Math.ceil(hunt.roarAt-game.time) + 's'}   X: disguise` : hunt.turned ? 'Disguised!\nPress X to be the monster' : `Act innocent... press X to transform\nAuto in ${Math.ceil(DISGUISE-hunt.t)}s`)
     : (hunt.t < 20 ? `HIDE! The monster wakes in ${Math.ceil(20-hunt.t)}s` : 'SURVIVE! Stay away from the monster');
   hud.write(`${status}\n${hunt.over ? 'Yellow ball = lobby' : time + '   ' + alive + ' survivors'}`, hunt.over || hunt.beast ? '#ff8a96' : '#ffffff');
 }
@@ -1656,7 +1648,7 @@ const sandGroup = mapGroup(() => {
 solids.push(new THREE.Box3(V(PX-9,9,-9), V(PX+9,10,9)));
 for (const s of [-1,1]) solids.push(new THREE.Box3(V(PX+s*8.5-0.5,0,-9), V(PX+s*8.5+0.5,9,9)), new THREE.Box3(V(PX-9,0,s*8.5-0.5), V(PX+9,9,s*8.5+0.5)));
 function resetSandbox() {
-  shelf.forEach(t => t.holder = -1);
+  shelf.forEach(t => t.holder = -1); clearGoo();
   Object.assign(sand, { bonks:0, carry:[null,null], gripWas:[true,true], handWas:[null,null], tipWas:[null,null] });
   dummies.forEach(d => { d.pos.copy(d.home); d.vel.set(0,0,0); Object.assign(d, { held:false, down:0, flying:false, hitAt:0, yaw:0, out:0, vy:0 }); settle(d); });
 }
@@ -1714,25 +1706,17 @@ function updateSandbox(dt, input) {
     const rel = hand.clone().sub(me.pos), speed = sand.handWas[i] ? rel.clone().sub(sand.handWas[i]).divideScalar(dt) : V(); sand.handWas[i] = rel;
     let c = sand.carry[i];
     if (holding(i)) { sand.gripWas[i] = h.grip > 0.6; return; }
-    if (speed.length() > 2.6 && h.grip < 0.4) {   // claw scratch: three knocks one out
-      const hit = dummies.find(d => d !== c && game.time - d.hitAt > 0.4 && (d.pos.distanceTo(hand) < 0.34 || d.pos.clone().add(V(0,-0.4,0)).distanceTo(hand) < 0.34));
-      if (hit) {
-        slash(hand, speed, input.head.q); hiss(0.18, 3500, 0.8);
-        if ((hit.hits || 0) >= 2) bonk(hit, speed, 1, 'fist');
-        else { hit.hits = (hit.hits || 0) + 1; hit.hitAt = game.time; sand.bonks++; tone(700, 0.2, 0.3, 'triangle', 0, 1.6); }
-      }
-    }
     const grip = h.grip > 0.6;
-    if (grip && !c && !sand.gripWas[i]) {
+    if (grip && !c && !sand.gripWas[i] && !grabArm(i,hand) && !pickArm(i,hand)) {
       c = dummies.find(d => !d.held && d.pos.clone().add(V(0,-0.3,0)).distanceTo(hand) < 0.75);
       if (c) { Object.assign(c, { held:true, flying:false, down:0 }); sand.carry[i] = c; sfx.tap(); }
     } else if (h.grip < 0.4 && c) { sand.carry[i] = null; Object.assign(c, { held:false, flying:true, down:game.time }); c.vel.copy(speed).multiplyScalar(1.3).clampLength(0,10); sfx.whoosh(); }
     sand.gripWas[i] = grip;
-    if (sand.carry[i]) sand.carry[i].pos.copy(hand).add(V(0,0.1,0));
+    if (sand.carry[i]) bellyHold(sand.carry[i],hand);
   });
   for (const d of dummies) {
     if (d.out && game.time - d.out > 8 && !d.held && !d.flying) { d.out = 0; settle(d); d.pos.y = Math.max(d.pos.y, 0.86); }   // back on their feet
-    d.stars.visible = d.out > 0 && !d.held; d.stars.position.copy(d.pos).add(V(0,0.3,0)); d.stars.rotation.y += dt*6;
+    d.stars.visible = d.out > 0 && !d.held && d.armOff == null; d.stars.position.copy(d.pos).add(V(0,0.3,0)); d.stars.rotation.y += dt*6;
     if (d.out || d.flying) {
       if (flop(d, dt, d.vel, d.flying) || (d.flying && game.time - d.down > 2.5)) { d.flying = false; d.vel.set(0,0,0); }
       continue;
@@ -1741,10 +1725,11 @@ function updateSandbox(dt, input) {
     if (!d.held) { d.vel.y -= 9.8*dt; if (moveBody(d.pos, V(0,d.vel.y*dt,0))) d.vel.y = 0; }
     const to = me.pos.clone().sub(d.pos); d.yaw = Math.atan2(to.x, to.z);
     const flat = Q().setFromAxisAngle(UP, d.yaw), wave = Math.sin(game.time*18)*0.2;
-    const hands = [1,-1].map(s => ({ p:s > 0 && d.hits > 1 ? dangle(d) : (d.held ? V(s*0.6, 0.15+s*wave, 0.05) : V(s*0.36, -0.82, 0.12)).applyQuaternion(flat).add(d.pos), q:flat, grip:0, trigger:0 }));
-    d.bat.pose({ head:d.pos, headQ:flat, yaw:d.yaw, hands, look:me.pos, mouth:0, wink:d.hits > 0 });
+    const hands = [1,-1].map(s => ({ p:s > 0 && d.hits > 1 ? dangle(d) : (d.held ? V(s*0.66, -0.12+s*wave*0.4, 0.1) : V(s*0.36, -0.82, 0.12)).applyQuaternion(flat).add(d.pos), q:flat, grip:0, trigger:0 }));
+    d.bat.pose({ head:d.pos, headQ:flat, yaw:d.yaw, hands, look:me.pos, mouth:gooPull.on?.b === d ? 1 : 0, shut:gooPull.on?.b === d ? 1 : undefined, wink:d.hits > 0 });
   }
-  hud.write(`Scratch, grab, throw!  GRIP a toy to use it\nHits: ${sand.bonks}   ${wingText()}`, '#ffd84d');
+  gooTick(dt, input);
+  hud.write(`GRIP a tummy, then GRIP an arm and PULL!\nGRIP a toy to use it   Hits: ${sand.bonks}   ${wingText()}`, '#ffd84d');
 }
 /* ---------- horror effects for Be The Monster ---------- */
 const fx = { scare:0, flash:0, beat:0, growl:0, drone:0, flicker:1 };
@@ -1841,7 +1826,7 @@ const NONE = new THREE.Quaternion();
 function dangle(b) {   // a hurt arm just hangs
   return V(0.3, -0.75, 0.02).applyQuaternion(Q().setFromAxisAngle(UP, b.yaw)).add(b.pos);
 }
-function settle(b) { b.hits = 0; b.roll = null; b.flail = null; b.lie = 0; b.bat.root.quaternion.identity(); b.bat.root.position.set(0,0,0); }
+function settle(b) { regrow(b); b.hits = 0; b.roll = null; b.flail = null; b.lie = 0; b.bat.root.quaternion.identity(); b.bat.root.position.set(0,0,0); }
 // ragdoll: tumbles through the air, limbs swinging behind, then lies down relaxed
 function flop(b, dt, vel, airborne) {
   let landed = false;
@@ -1880,7 +1865,7 @@ function step(dt, input) {
   if (streaks.visible) streaks.children[0].material.opacity = 1 - (game.time - streaks.userData.t)/0.35;
   setLook(input);
   polish(dt);
-  sandGroup.visible = game.mode === 'sandbox';
+  sandGroup.visible = game.mode === 'sandbox'; if (game.mode !== 'sandbox' && game.mode !== 'monster') clearGoo();
   updateTablet(input); squeakTick(dt, input); updateCrowd(dt, input);
   const inTag = game.mode === 'tag';
   me.twin.root.visible = !inTag && Math.abs(me.pos.x - LX) < 2 && me.pos.z > MIRROR && me.pos.z < 0; bots.forEach(b => b.bat.root.visible = inTag); hud.visible = !tablet.visible;
@@ -3363,6 +3348,137 @@ function gameTalk(dt) {
     if (game.time > gabAt) { gabAt = game.time+2.4+Math.random()*3.4; const near = hunt.crew.filter(c => !c.gone && !c.out && !c.held && c.pos.distanceTo(me.pos) < 9 && game.time > (c.gab||0)), c = near.length && any(near); if (c) { const k = c.bat.look || newLook(), close = bad && c.pos.distanceTo(bad) < 5; speakStep(c, any(close ? GAB.see : GAB.scared), c.name || 'survivor', k.tint, k.pitch*(close ? 1.3 : 1)); } }
   }
 }
+/* ---------- THE GOO PULL: hold a belly, grab an arm, stretch it like cheese until it pops off ---------- */
+const gooMat = new THREE.MeshPhongMaterial({ color:0x7dff1f, emissive:0x2c7000, specular:0xffffff, shininess:110 });
+const gooPull = { on:null, back:null, tail:null, arms:[], ghosts:[], limit:0.62 };
+const STRANDS = 15, RINGS = 12, SIDES = 6, strands = Array.from({length:STRANDS}, (_,k) => {
+  const a = k*2.4, r = k ? 0.022+0.05*Math.sqrt(k/STRANDS) : 0, twin = k%3 === 2 ? k-1 : k, b = twin*2.4+0.5, q = twin ? 0.02+0.045*Math.sqrt(twin/STRANDS) : 0;   // every third string joins its neighbour, like melted cheese
+  return { from:[Math.cos(a)*r,Math.sin(a)*r], to:[Math.cos(b)*q,Math.sin(b)*q], fat:k ? 0.75+((k*7)%5)*0.12 : 1.9, sag:0.5+((k*5)%7)*0.17, snap:k ? 0.2+0.4*(((k*11)%STRANDS)/STRANDS) : 9, cut:0 };
+});
+const gooStrings = (() => {
+  const g = new THREE.BufferGeometry(), n = STRANDS*RINGS*SIDES, idx = [];
+  for (const name of ['position','normal']) g.setAttribute(name, new THREE.BufferAttribute(new Float32Array(n*3),3).setUsage(THREE.DynamicDrawUsage));
+  for (let s=0;s<STRANDS;s++) for (let r=0;r<RINGS-1;r++) for (let k=0;k<SIDES;k++) { const a = (s*RINGS+r)*SIDES+k, b = (s*RINGS+r)*SIDES+(k+1)%SIDES; idx.push(a,b,a+SIDES, b,b+SIDES,a+SIDES); }
+  g.setIndex(idx); const m = new THREE.Mesh(g, gooMat); m.material.side = THREE.DoubleSide; m.frustumCulled = false; m.visible = false; scene.add(m); return m;
+})();
+// from the body to the end of the arm. Snapped strings spring back to both sides and drip
+function drawStrings(a, b, len) {
+  const way = b.clone().sub(a), L = Math.max(way.length(),0.001), dir = way.divideScalar(L), side = Math.abs(dir.y) > 0.9 ? V(1,0,0) : V(0,1,0).cross(dir).normalize(), up = dir.clone().cross(side), pos = gooStrings.geometry.attributes.position, nor = gooStrings.geometry.attributes.normal, t = game.time;
+  const thin = 1/Math.sqrt(1+len*4.5), waist = Math.max(0.13, 0.95-len*2.1), n = V(), p = V(), c = Math.cos, s = Math.sin;
+  strands.forEach((q,k) => {
+    const gone = q.cut ? Math.min(1,(t-q.cut)/0.28) : 0, wob = q.cut ? s((t-q.cut)*34)*Math.exp(-(t-q.cut)*7)*0.35 : 0, short = 1-0.82*(1-(1-gone)**3);
+    for (let r=0;r<RINGS;r++) {
+      const u = r/(RINGS-1), half = r < RINGS/2, v = half ? r/(RINGS/2-1) : (RINGS-1-r)/(RINGS/2-1);   // v: 0 at the root, 1 at the tip
+      let along, drop, fat;
+      if (q.cut) { along = half ? v*0.5*short : 1-v*0.5*short; drop = v*v*(0.03+0.07*gone)*(1+wob); fat = v > 0.99 ? 0 : (1-v*0.55)*0.8*(1-Math.max(0,t-q.cut-0.5)*0.4); }
+      else { along = u; drop = 4*u*(1-u)*(0.01+len*0.17)*q.sag; fat = waist+(1-waist)*Math.abs(2*u-1)**2.3; }
+      const x = q.from[0]+(q.to[0]-q.from[0])*u, y = q.from[1]+(q.to[1]-q.from[1])*u, pinch = 1-0.35*4*u*(1-u)*Math.min(1,len*2), buzz = q.cut ? wob*0.03*v : s(t*9+k*1.7)*4*u*(1-u)*len*0.014;
+      p.copy(a).addScaledVector(dir, along*L).addScaledVector(side, x*pinch+buzz).addScaledVector(up, y*pinch); p.y -= drop;
+      const R = Math.max(0, 0.031*q.fat*thin*fat);
+      for (let j=0;j<SIDES;j++) { const e = j/SIDES*6.2832, i = (k*RINGS+r)*SIDES+j; n.copy(side).multiplyScalar(c(e)).addScaledVector(up,s(e)); pos.setXYZ(i, p.x+n.x*R, p.y+n.y*R, p.z+n.z*R); nor.setXYZ(i,n.x,n.y,n.z); }
+    }
+  });
+  pos.needsUpdate = nor.needsUpdate = true; gooStrings.visible = true;
+}
+/* flying blobs that go splat on the floor */
+const BLOBS = 54, gooBlobs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.5,10,8), gooMat, BLOBS), gooBits = Array.from({length:BLOBS}, () => ({ p:V(), v:V(), size:0, floor:0, born:-99, down:0 })); let nextGoo = 0;
+gooBlobs.frustumCulled = false; gooBlobs.visible = false; scene.add(gooBlobs);
+function flingGoo(at, dir, count, force, floor) { for (let k=0;k<count;k++) Object.assign(gooBits[nextGoo++%BLOBS], { p:at.clone(), v:V(Math.random()-0.5,Math.random()*0.9,Math.random()-0.5).multiplyScalar(force).addScaledVector(dir,(Math.random()-0.5)*force), size:0.02+Math.random()*0.045, floor, born:game.time, down:0 }); }
+const blobM = new THREE.Matrix4();
+function moveGoo(dt) {
+  let any = false;
+  gooBits.forEach((b,k) => {
+    const age = game.time-b.born; let sx = 0, sy = 0;
+    if (age < 7 && age >= 0) {
+      any = true;
+      if (!b.down) { b.v.y -= 9.8*dt; b.p.addScaledVector(b.v,dt); sx = b.size; sy = b.size*(1+Math.min(1,Math.abs(b.v.y)*0.12)); if (b.p.y < b.floor+0.01) { b.p.y = b.floor+0.006; b.down = game.time; if (k%5 === 0) hiss(0.05,1200,0.12); } }
+      else { const f = Math.min(1,(game.time-b.down)/0.12), fade = Math.max(0,Math.min(1,(7-age)/1.5)); sx = b.size*(1+f*1.9)*fade; sy = b.size*(1-f*0.86)*fade; }
+    }
+    gooBlobs.setMatrixAt(k, blobM.makeScale(sx,sy,sx).setPosition(b.p));
+  });
+  gooBlobs.visible = any; gooBlobs.instanceMatrix.needsUpdate = true;
+}
+/* a little ghost floats out and waves goodbye */
+function makeGhost() {
+  const g = new THREE.Group(), white = new THREE.MeshBasicMaterial({ color:0xe9f6ff, transparent:true, opacity:0.75, depthWrite:false, fog:false }), dark = new THREE.MeshBasicMaterial({ color:0x1b1430, transparent:true, fog:false }), gold = new THREE.MeshBasicMaterial({ color:0xffdf5a, transparent:true, fog:false }); g.userData.mats = [white,dark,gold];
+  add(g, sphereG, white, 0,0,0, 0.3,0.27,0.26); add(g, new THREE.CylinderGeometry(0.42,0.5,1,14,1,true), white, 0,-0.13,0, 0.3,0.24,0.26); for (const s of [-1,1]) { cone(g, white, 0.06,0.2, s*0.1,0.17,0).rotation.z = -s*0.4; add(g, sphereG, dark, s*0.06,0.01,0.125, 0.04,0.06,0.02); } add(g, sphereG, dark, 0,-0.055,0.128, 0.035,0.045,0.015);
+  add(g, new THREE.TorusGeometry(0.1,0.014,6,24), gold, 0,0.3,0).rotation.x = Math.PI/2; scene.add(g); return g;
+}
+function sendGhost(at) {
+  const s = gooPull.ghosts.find(g => !g.g.visible) || (gooPull.ghosts.length < 3 ? (gooPull.ghosts.push({ g:makeGhost() }), gooPull.ghosts.at(-1)) : gooPull.ghosts[0]);
+  s.at = at.clone(); s.t = game.time; s.g.visible = true; [523,659,784,1047].forEach((f,i) => tone(f,0.35,0.08,'sine',0.35+i*0.13,1.02));
+}
+/* arms */
+const armParts = a => [a.upper,a.fore,a.elbow,a.cuff,a.palm,a.tuft,a.s1,a.s2,a.wing,...a.fingers.flatMap(f => [f.a,f.b,f.claw,f.knuckle])];
+const joints = a => { const e = a.elbow.position, s = a.upper.position.clone().multiplyScalar(2).sub(e); return [s, e.clone(), a.palm.position.clone()]; };
+const onArm = (j, w) => w < 1 ? j[0].clone().lerp(j[1],w) : j[1].clone().lerp(j[2],w-1);
+const shiftArm = (a, off) => { for (const m of armParts(a)) m === a.wing ? m.position.copy(off) : m.position.add(off); };
+const handsFull = () => game.mode === 'sandbox' ? sand.carry : hunt.carry;
+const bellyHold = (b, hand) => { const d = V(hand.x-me.pos.x,0,hand.z-me.pos.z); b.pos.copy(hand).add(d.lengthSq() > 0.001 ? d.setLength(0.12) : d); b.pos.y += 0.42; };   // your hand is on the tummy, the face is up at yours
+function regrow(b) { if (b.armOff === undefined || b.armOff === null) return; b.armShown.forEach(([m,v]) => m.visible = v); b.stump.removeFromParent(); b.armOff = null; b.armShown = null; }
+function grabArm(i, hand) {   // your free hand closes on an arm of the bat in your other hand
+  const b = handsFull()[1-i]; if (!b || b.out || gooPull.on) return false; let best = 0.4, hit = null;
+  b.bat.arms.forEach((a,k) => { const j = joints(a); for (let w=0.35;w<=1.9;w+=0.12) { const d = onArm(j,w).distanceTo(hand); if (d < best) { best = d; hit = [k,w]; } } });
+  if (!hit) return false; strands.forEach(s => s.cut = 0); gooPull.tail = gooPull.back = null; if (b.bat.arms[hit[0]]) gooPull.on = { b, hand:i, k:hit[0], w:Math.max(0.45,Math.min(1.5,hit[1])), t:0, notch:0, off:V(), slip:null, len:0 };
+  sfx.tap(); hiss(0.08,1500,0.4); return true;
+}
+function pickArm(i, hand) { const a = gooPull.arms.find(q => q.hand < 0 && q.g.position.distanceTo(hand) < 0.4); if (!a) return false; a.hand = i; a.turn = null; a.born = game.time; sfx.tap(); return true; }
+function popArm(o, input) {
+  const { b, k } = o, a = b.bat.arms[k], parts = armParts(a), j = joints(a), root = j[0], hand = me.hands[o.hand].last.clone(), dir = o.off.clone().normalize(), body = root.clone().sub(o.off);
+  // the arm becomes a thing you can hold, wave and throw
+  const g = new THREE.Group(); g.position.copy(hand); scene.add(g);
+  parts.forEach(m => { if (!m.visible) return; const c = m === a.wing ? new THREE.Mesh(m.geometry.clone(), m.material) : m.clone(); c.position.copy(m.position).sub(hand); g.add(c); });
+  for (const [x,y,s] of [[0,0,0.12],[0.03,0.03,0.075],[-0.035,0.01,0.08],[0.01,-0.045,0.07]]) add(g, sphereG, gooMat, root.x-hand.x+x, root.y-hand.y+y, root.z-hand.z, s,s,s);
+  gooPull.arms.push({ g, hand:o.hand, turn:null, v:V(), spin:V(), born:game.time, root:root.clone().sub(hand), floor:0, was:hand.clone() }); while (gooPull.arms.length > 4) dropProp(gooPull.arms.shift());
+  b.armShown = parts.map(m => [m,m.visible]); parts.forEach(m => m.visible = false); a.wing.position.set(0,0,0); b.armOff = k;
+  const at = body.clone().addScaledVector(dir,0.055).sub(b.bat.torso.position).applyQuaternion(b.bat.torso.quaternion.clone().invert()); b.stump = new THREE.Group(); b.stump.position.copy(at); b.bat.torso.add(b.stump);
+  for (const [x,y,z,s,t] of [[0,0,0,0.115,0.115],[0.02,0.035,0.02,0.07,0.07],[-0.01,-0.06,0.025,0.05,0.1],[0.015,-0.05,-0.03,0.04,0.13]]) add(b.stump, sphereG, gooMat, x,y,z, s,t,s);
+  strands.forEach(s => s.cut ||= game.time); gooPull.tail = { b, arm:gooPull.arms.at(-1), t:game.time, len:o.len }; gooPull.on = null;
+  const mid = body.clone().lerp(root,0.5), floor = body.y-Math.min(4,clearance(body.clone(),V(0,-1,0),4)); gooPull.arms.at(-1).floor = floor; flingGoo(mid,dir,34,3.4,floor);
+  pop('POP!', mid.clone().add(V(0,0.3,0)), '#a6ff4d'); sendGhost(b.pos.clone().addScaledVector(dir,-0.28).addScaledVector(V(me.pos.x-b.pos.x,0,me.pos.z-b.pos.z).setLength(0.1),1));
+  tone(1150,0.13,0.6,'sine',0,0.16); tone(95,0.3,0.7,'square',0.02,0.4); hiss(0.16,2600,0.9); tone(420,0.22,0.3,'triangle',0.09,2.4); [0.18,0.27,0.4].forEach((d,q) => tone(700-q*140,0.07,0.16,'sine',d,0.5)); pads.forEach(p => p.hapticActuators?.[0]?.pulse(1,260));
+  if (game.mode === 'sandbox') { sand.bonks++; Object.assign(b, { out:game.time, hits:3, hitAt:game.time }); }
+  else { const holder = 1-o.hand; gooPull.popping = true; catchCrew(b); gooPull.popping = false; b.hits = 0; b.held = true; hunt.carry[holder] = b; }
+  b.flail = null; b.roll = null;
+}
+const dropProp = q => { q.g.removeFromParent(); q.g.traverse(m => { if (m.isMesh && m.geometry.attributes.position.count === 13) m.geometry.dispose(); }); };
+function clearGoo() {
+  if (!gooStrings.visible && !gooBlobs.visible && !gooPull.arms.length && !gooPull.on && !gooPull.ghosts.some(g => g.g.visible)) return;
+  gooPull.arms.forEach(dropProp); gooPull.arms.length = 0; if (gooPull.on || gooPull.back) (gooPull.on || gooPull.back).b.bat.arms.forEach(a => a.wing.position.set(0,0,0)); gooPull.on = gooPull.back = gooPull.tail = null; gooStrings.visible = gooBlobs.visible = false; gooBits.forEach(b => b.born = -99); gooPull.ghosts.forEach(g => g.g.visible = false); words.forEach(w => w.visible = false);
+}
+function gooTick(dt, input) {   // runs after everyone has been posed
+  const o = gooPull.on; let drawn = false;
+  if (o) {
+    const hand = me.hands[o.hand].last, a = o.b.bat.arms[o.k], j = joints(a), anchor = onArm(j,o.w);
+    if (!hand || input.hands[o.hand].grip < 0.4 || handsFull()[1-o.hand] !== o.b || o.b.out) { gooPull.on = null; gooPull.back = { b:o.b, k:o.k, off:o.off.clone(), v:V() }; if (o.len > 0.08) { tone(260,0.35,0.35,'triangle',0,2.6); tone(520,0.25,0.2,'sine',0.08,0.5); } }
+    else {
+      o.t += dt; o.slip ||= hand.clone().sub(anchor); o.off.copy(hand).sub(anchor).addScaledVector(o.slip,-Math.exp(-o.t*9)); const L = o.len = o.off.length();
+      shiftArm(a,o.off); drawStrings(j[0].clone().addScaledVector(o.off,Math.min(0.1,0.03/Math.max(L,0.05))), j[0].clone().add(o.off).addScaledVector(o.off,0.03), L); drawn = true;
+      const notch = Math.floor(L/0.035); if (notch > o.notch) { tone(150+L*620,0.11,0.13+L*0.16,'sawtooth',0,1.18); tone(320+L*900,0.07,0.1,'triangle',0.02,1.3); hiss(0.07,500+L*2400,0.14); pads.forEach(p => p.hapticActuators?.[0]?.pulse(Math.min(1,0.15+L*1.1),45)); } o.notch = Math.max(notch,o.notch-(notch < o.notch-2 ? 1 : 0));
+      strands.forEach(s => { if (!s.cut && L > s.snap*gooPull.limit/0.62) { s.cut = game.time; tone(1500+Math.random()*900,0.06,0.2,'sine',0,0.45); hiss(0.03,4500,0.3); flingGoo(j[0].clone().addScaledVector(o.off,0.5),o.off.clone().normalize(),1,1.1,o.floor ??= j[0].y-Math.min(4,clearance(j[0].clone(),V(0,-1,0),4))); } });
+      if (L > gooPull.limit && o.t > 0.3) popArm(o,input);
+    }
+  }
+  const back = gooPull.back;   // let go too early and it twangs back into place
+  if (back) { back.v.addScaledVector(back.off,-420*dt).multiplyScalar(Math.max(0,1-11*dt)); back.off.addScaledVector(back.v,dt); const a = back.b.bat.arms[back.k], j = joints(a); if (back.off.length()+back.v.length()*0.02 < 0.012 || back.b.armOff != null) { a.wing.position.set(0,0,0); gooPull.back = null; } else { shiftArm(a,back.off); drawStrings(j[0], j[0].clone().add(back.off), back.off.length()); drawn = true; } }
+  for (let i=gooPull.arms.length-1;i>=0;i--) {
+    const q = gooPull.arms[i];
+    if (q.hand >= 0) {
+      const h = input.hands[q.hand], hand = me.hands[q.hand].last; if (!hand) continue; q.turn ||= h.q.clone().invert().multiply(q.g.quaternion); q.g.quaternion.copy(h.q).multiply(q.turn);
+      q.v.lerp(hand.clone().sub(q.was).divideScalar(dt),0.4); q.was.copy(hand); q.g.position.copy(hand); q.born = game.time; if (h.grip < 0.4) { q.hand = -1; q.v.multiplyScalar(1.4).clampLength(0,9); q.spin.set(Math.random()*12-6,Math.random()*8-4,Math.random()*12-6); sfx.whoosh(); }
+    } else {
+      const age = game.time-q.born; if (age > 9) { dropProp(q); gooPull.arms.splice(i,1); continue; }
+      if (age > 8) q.g.scale.setScalar(9-age); q.v.y -= 9.8*dt; for (let k=0;k<3;k++) { q.g.position.addScaledVector(q.v,dt/3); resolve(q.g.position,0.07,0); } if (game.time > (q.look||0)) { q.look = game.time+0.12; q.floor = q.g.position.y-Math.min(6,clearance(q.g.position.clone().add(V(0,0.1,0)),V(0,-1,0),6))+0.1; } const landed = q.g.position.y <= q.floor+0.07; if (landed) q.g.position.y = q.floor+0.07; if (landed) { if (q.v.y < -1.6) { tone(170,0.12,0.25,'triangle',0,1.7); q.v.y *= -0.45; } else q.v.y = 0; q.v.x *= 0.86; q.v.z *= 0.86; q.spin.multiplyScalar(0.8); }
+      const w = q.spin.length(); if (w > 0.05) q.g.quaternion.premultiply(Q().setFromAxisAngle(q.spin.clone().divideScalar(w),w*dt));
+    }
+  }
+  const tail = gooPull.tail; if (tail) { const age = game.time-tail.t; if (age > 2.4 || tail.b.armOff == null || !gooPull.arms.includes(tail.arm)) gooPull.tail = null; else { const s = V(), e = tail.arm.root.clone().applyQuaternion(tail.arm.g.quaternion).add(tail.arm.g.position); tail.b.stump.updateWorldMatrix(true,false); s.setFromMatrixPosition(tail.b.stump.matrixWorld); if (s.distanceTo(e) < 2.2) { drawStrings(s,e,tail.len); drawn = true; } } }
+  if (!drawn) gooStrings.visible = false;
+  moveGoo(dt);
+  for (const g of gooPull.ghosts) if (g.g.visible) { const t = game.time-g.t; if (t > 3) { g.g.visible = false; continue; } const k = Math.min(1,t/0.35); g.g.position.copy(g.at).add(V(Math.sin(t*3.2)*0.12,0.1+t*0.3,0)); g.g.scale.setScalar(0.62*k*(1+Math.sin(t*9)*0.04)); g.g.lookAt(me.pos.x,g.g.position.y,me.pos.z); g.g.userData.mats.forEach((m,i) => m.opacity = (i ? 1 : 0.75)*Math.min(1,(3-t)/1.1)); }
+  for (const w of words) if (w.visible) { const age = game.time-w.userData.t; w.visible = age < 1.1; w.scale.setScalar(age < 0.12 ? 0.2+age*4 : 0.52+0.14*Math.exp(-age*9)); w.position.y += dt*0.12; w.lookAt(me.pos); }
+}
+
 /* ---------- the big makeover: shadows, glows, decorations and floating sparkles ---------- */
 const softTex = (() => {
   const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32,32,0,32,32,32);
@@ -3596,7 +3712,7 @@ micButton.onclick = async () => {
 const vr = await navigator.xr?.isSessionSupported('immersive-vr').catch(() => false);
 button.textContent = vr ? 'ENTER VR' : 'VR not available here';
 button.disabled = !vr;
-if (!vr) note.textContent = 'Version 49 lobby preview. It turns slowly. Open this on your Quest to play, or press WATCH SQUEAK to watch videos here.';
+if (!vr) note.textContent = 'Version 50 lobby preview. It turns slowly. Open this on your Quest to play, or press WATCH SQUEAK to watch videos here.';
 button.onclick = async () => {
   closePhone(); startAudio(); if (!mic) navigator.permissions?.query({ name:'microphone' }).then(p => { if (p.state === 'granted') return startMic().then(() => { micButton.textContent = 'MIC ON'; micButton.disabled = true; }); }).catch(() => {});
   renderer.xr.setReferenceSpaceType('local-floor');
